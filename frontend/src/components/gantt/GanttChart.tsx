@@ -91,6 +91,13 @@ interface Props {
   onResizeAbsence?: (absence: Absence, edge: 'start' | 'end', deltaDays: number) => void
   onWheelZoom?: (delta: number) => void
   onSelectionChange?: (sel: GanttSelection | null) => void
+  // Mehrfachauswahl von Balken (Strg/Cmd+Klick) für die Sammelverschiebung —
+  // Keys im Format "b{id}"/"a{id}", analog zum LaneItem.key-Schema unten.
+  // Kontrolliert vom Parent (wie onSelectionChange), damit Disposition.tsx
+  // die Auswahl für die Werkzeugleiste/Bulk-Mutation auslesen kann.
+  selectedKeys?: Set<string>
+  onToggleSelect?: (key: string) => void
+  onClearSelection?: () => void
   // Steuert, ob der aktuelle Nutzer Buchungen/Abwesenheiten einer Zeile anlegen,
   // verschieben, in der Größe ändern oder bearbeiten darf. Ohne Angabe ist alles
   // erlaubt (Planer/Admin-Ansicht). Mitarbeiter mit reduzierten Rechten dürfen i.d.R.
@@ -101,12 +108,16 @@ interface Props {
 type DragTarget = { kind: 'booking' | 'absence'; id: number; originEmployeeId: number }
 type ResizeTarget = { kind: 'booking' | 'absence'; id: number }
 
+const EMPTY_SELECTION: Set<string> = new Set()
+
 export default function GanttChart({
   rows, viewStart, viewEnd, dayWidth, holidays,
   onEditBooking, onManageAbsences, onMoveBooking, onResizeBooking,
   onEditAbsence, onMoveAbsence, onResizeAbsence,
   onWheelZoom, onSelectionChange, canManage,
+  selectedKeys, onToggleSelect, onClearSelection,
 }: Props) {
+  const selection = selectedKeys ?? EMPTY_SELECTION
   const { t, i18n } = useTranslation()
   const canManageFn = canManage ?? (() => true)
   const locale = getDateFnsLocale(i18n.language)
@@ -166,6 +177,10 @@ export default function GanttChart({
   const [dragOverEmployeeId, setDragOverEmployeeId] = useState<number | null>(null)
   const dragStartX = useRef(0)
   const dragHasMoved = useRef(false)
+  // Strg/Cmd war beim Start des Mousedowns auf einem Balken gedrückt — beim
+  // mouseup ohne Bewegung (= reiner Klick) wird dann die Auswahl umgeschaltet
+  // statt der Balken verschoben.
+  const ctrlClickRef = useRef(false)
 
   // ── Bar Resize ───────────────────────────────────────────────────────────────
   const [resizing, setResizing]           = useState<ResizeTarget | null>(null)
@@ -206,6 +221,7 @@ export default function GanttChart({
 
   function handleRowMouseDown(e: React.MouseEvent<HTMLDivElement>, empId: number) {
     if (dragging !== null || resizing !== null) return
+    onClearSelection?.()
     const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
     const day = Math.floor((e.clientX - rect.left) / dayWidth)
     isSelecting.current = true
@@ -265,11 +281,16 @@ export default function GanttChart({
           const absence = rows.flatMap(r => r.absences).find(a => a.id === dragging.id)
           if (absence) onMoveAbsence(absence, dragDeltaDays, newEmployeeId)
         }
+      } else if (!dragHasMoved.current && ctrlClickRef.current) {
+        // reiner Strg/Cmd+Klick ohne Bewegung → Balken für die Sammelverschiebung
+        // markieren, statt ihn zu verschieben
+        onToggleSelect?.(`${dragging.kind === 'booking' ? 'b' : 'a'}${dragging.id}`)
       }
       setDragging(null)
       setDragDeltaDays(0)
       setDragOverEmployeeId(null)
       dragHasMoved.current = false
+      ctrlClickRef.current = false
       return
     }
     // range selection release
@@ -290,6 +311,7 @@ export default function GanttChart({
     // clear range selection when starting a bar drag
     setSelEmpId(null); setSelStartDay(null); setSelEndDay(null)
     onSelectionChange?.(null)
+    ctrlClickRef.current = e.ctrlKey || e.metaKey
     setDragging({ kind, id, originEmployeeId })
     setDragDeltaDays(0)
     setDragOverEmployeeId(originEmployeeId)
@@ -569,6 +591,7 @@ export default function GanttChart({
                     employeeId={row.employee.id}
                     employeeName={`${row.employee.first_name} ${row.employee.last_name}`}
                     onEdit={canManageAbsencesHere ? onEditAbsence : undefined}
+                    selected={selection.has(`a${a.id}`)}
                     isDragging={dragging?.kind === 'absence' && dragging.id === a.id}
                     onBarMouseDown={handleBarMouseDown}
                     canDrag={canManageAbsencesHere && !!onMoveAbsence}
@@ -591,6 +614,7 @@ export default function GanttChart({
                     totalDays={totalDays}
                     employeeId={row.employee.id}
                     onEdit={canManageBookingsHere ? onEditBooking : undefined}
+                    selected={selection.has(`b${b.id}`)}
                     isDragging={dragging?.kind === 'booking' && dragging.id === b.id}
                     onBarMouseDown={handleBarMouseDown}
                     canDrag={canManageBookingsHere && !!onMoveBooking}
@@ -662,12 +686,13 @@ export default function GanttChart({
 
 const AbsenceBar = memo(function AbsenceBar({
   absence, lane, laneCount, dayOffset, dayWidth, totalDays, employeeId, employeeName, onEdit,
-  isDragging, onBarMouseDown, canDrag,
+  selected, isDragging, onBarMouseDown, canDrag,
   isResizing, resizeEdge, resizeDeltaDays, onResizeMouseDown,
 }: {
   absence: Absence; lane: number; laneCount: number; dayOffset: (d: string) => number; dayWidth: number
   totalDays: number; employeeId: number; employeeName: string
   onEdit?: (absence: Absence, employeeId: number, employeeName: string) => void
+  selected: boolean
   isDragging: boolean
   onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, employeeId: number) => void; canDrag: boolean
   isResizing: boolean; resizeEdge: 'start' | 'end' | null; resizeDeltaDays: number
@@ -691,6 +716,7 @@ const AbsenceBar = memo(function AbsenceBar({
       <div
         className={`absolute rounded border overflow-hidden flex items-center px-1.5 gap-1 text-xs font-medium z-10 opacity-90
           ${colorClass}
+          ${selected ? 'outline outline-2 outline-offset-1 outline-blue-500 dark:outline-blue-400 hc:outline-blue-300' : ''}
           ${isDragging ? 'opacity-30' : 'hover:opacity-100 transition-opacity'}
           ${canDrag && !isDragging ? 'cursor-grab' : onEdit ? 'cursor-pointer' : ''}`}
         style={{ left: clampedLeft, width: clampedWidth, top: BAR_TOP, height: BAR_H }}
@@ -781,11 +807,12 @@ function bookingBarColorClasses(booking: GanttBooking): string {
 
 const BookingBar = memo(function BookingBar({
   booking, lane, laneCount, dayOffset, dayWidth, totalDays, employeeId, onEdit,
-  isDragging, onBarMouseDown, canDrag,
+  selected, isDragging, onBarMouseDown, canDrag,
   isResizing, resizeEdge, resizeDeltaDays, onResizeMouseDown,
 }: {
   booking: GanttBooking; lane: number; laneCount: number; dayOffset: (d: string) => number; dayWidth: number
   totalDays: number; employeeId: number; onEdit?: (b: GanttBooking) => void
+  selected: boolean
   isDragging: boolean
   onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, employeeId: number) => void; canDrag: boolean
   isResizing: boolean; resizeEdge: 'start' | 'end' | null; resizeDeltaDays: number
@@ -836,6 +863,7 @@ const BookingBar = memo(function BookingBar({
       <div
         className={`absolute rounded border overflow-hidden flex items-center px-1.5 gap-1 text-xs font-medium z-10
           ${barColor} ${conflictRing}
+          ${selected ? 'outline outline-2 outline-offset-1 outline-blue-500 dark:outline-blue-400 hc:outline-blue-300' : ''}
           ${isDragging ? 'opacity-30' : 'hover:opacity-90 transition-opacity'}
           ${canDrag && !isDragging ? 'cursor-grab' : 'cursor-pointer'}`}
         style={{ left: clampedLeft, width: clampedWidth, top: BAR_TOP, height: BAR_H }}

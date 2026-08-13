@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
@@ -64,6 +64,31 @@ export default function Disposition() {
   const [ganttSelection, setGanttSelection] = useState<GanttSelection | null>(null)
   const [conflictsModalOpen, setConflictsModalOpen] = useState(false)
   const [availabilityModalOpen, setAvailabilityModalOpen] = useState(false)
+
+  // Mehrfachauswahl von Buchungen/Abwesenheiten (Strg/Cmd+Klick im Gantt-Chart)
+  // für die Sammelverschiebung — Keys im Format "b{id}"/"a{id}".
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
+  const [bulkShiftDays, setBulkShiftDays] = useState('')
+
+  function toggleSelectKey(key: string) {
+    setSelectedKeys(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  function clearSelection() {
+    setSelectedKeys(new Set())
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setSelectedKeys(prev => (prev.size > 0 ? new Set() : prev))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const { viewStart, viewEnd } = useMemo(() => {
     if (customRange) {
@@ -219,6 +244,48 @@ export default function Disposition() {
         ? { start_date: shift(absence.start_date) }
         : { end_date: shift(absence.end_date) },
     })
+  }
+
+  // Sammelverschiebung der aktuellen Mehrfachauswahl um eine feste Anzahl Tage.
+  // Bewusst keine Wiederverwendung von moveMutation/moveAbsenceMutation per
+  // Schleife: N mutate()-Aufrufe auf demselben Mutation-Objekt würden sich im
+  // Pending-/Error-State gegenseitig überschreiben und N einzelne
+  // Cache-Invalidierungen auslösen — hier eine eigene Bulk-Mutation mit
+  // Promise.allSettled + einer einzigen Invalidierung am Ende.
+  const bulkMoveMutation = useMutation({
+    mutationFn: async (deltaDays: number) => {
+      const shift = (d: string) => format(addDays(parseISO(d), deltaDays), 'yyyy-MM-dd')
+      const allBookings = rows.flatMap(r => r.bookings)
+      const allAbsences = rows.flatMap(r => r.absences)
+      const tasks = [...selectedKeys].map(key => {
+        const id = Number(key.slice(1))
+        if (key.startsWith('b')) {
+          const booking = allBookings.find(b => b.id === id)
+          if (!booking) return Promise.resolve()
+          return bookingApi.update(id, { start_date: shift(booking.start_date), end_date: shift(booking.end_date) })
+        }
+        const absence = allAbsences.find(a => a.id === id)
+        if (!absence) return Promise.resolve()
+        return absenceApi.update(id, { start_date: shift(absence.start_date), end_date: shift(absence.end_date) })
+      })
+      return Promise.allSettled(tasks)
+    },
+    onSuccess: settled => {
+      qc.invalidateQueries({ queryKey: ['gantt'] })
+      qc.invalidateQueries({ queryKey: ['absences'] })
+      setSelectedKeys(new Set())
+      setBulkShiftDays('')
+      const failed = settled.filter(r => r.status === 'rejected').length
+      if (failed > 0) alert(t('disposition.bulkMovePartialError', { failed, total: settled.length }))
+    },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+  })
+
+  function handleBulkMove() {
+    const days = Number(bulkShiftDays)
+    if (!days || selectedKeys.size === 0) return
+    if (!confirm(t('disposition.bulkMoveConfirm', { count: selectedKeys.size, days }))) return
+    bulkMoveMutation.mutate(days)
   }
 
   function handleWheelZoom(delta: number) {
@@ -485,6 +552,34 @@ export default function Disposition() {
         </div>
       </div>
 
+      {selectedKeys.size > 0 && (
+        <div className="px-4 py-2 border-b border-blue-200 dark:border-blue-800 hc:border-blue-400 bg-blue-50 dark:bg-blue-950/30 hc:bg-black flex items-center gap-3 flex-wrap">
+          <span className="text-sm text-blue-800 dark:text-blue-300 hc:text-blue-300 font-medium">
+            {t('disposition.selectedCount', { count: selectedKeys.size })}
+          </span>
+          <label className="text-xs text-gray-600 dark:text-gray-300 hc:text-gray-200">
+            {t('disposition.bulkMoveDaysLabel')}
+          </label>
+          <input
+            type="number"
+            value={bulkShiftDays}
+            onChange={e => setBulkShiftDays(e.target.value)}
+            className="input text-sm w-20 py-1"
+            placeholder="±N"
+          />
+          <button
+            className="btn-primary text-xs py-1"
+            onClick={handleBulkMove}
+            disabled={!bulkShiftDays || Number(bulkShiftDays) === 0 || bulkMoveMutation.isPending}
+          >
+            {bulkMoveMutation.isPending ? t('common.saving') : t('disposition.bulkMoveButton')}
+          </button>
+          <button className="btn-secondary text-xs py-1" onClick={clearSelection}>
+            {t('disposition.clearSelection')}
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 p-4 overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 hc:text-gray-300">
@@ -513,6 +608,9 @@ export default function Disposition() {
             onWheelZoom={handleWheelZoom}
             onSelectionChange={setGanttSelection}
             canManage={canManage}
+            selectedKeys={selectedKeys}
+            onToggleSelect={toggleSelectKey}
+            onClearSelection={clearSelection}
           />
         )}
       </div>
