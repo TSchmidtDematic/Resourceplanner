@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr
 from app.models.models import (
     UserRole, BookingType, WorkLocation, MachineCategory, EquipmentStatus,
     ProjectStatus, VisaStatus, SkillCategory, AbsenceType, BackupFrequency,
-    BookingHistoryAction, GermanState, EmployeeCountry,
+    BookingHistoryAction, GermanState, EmployeeCountry, ChangeRequestType,
 )
 
 
@@ -249,6 +249,33 @@ class PSPElementCreate(PSPElementBase):
 class PSPElementRead(PSPElementBase):
     id: int
     project_id: int
+    model_config = {"from_attributes": True}
+
+
+# ─── ChangeRequest (VR/CR) ─────────────────────────────────────────────────────
+
+class ChangeRequestBase(BaseModel):
+    psp_element_id: int
+    type: ChangeRequestType = ChangeRequestType.VR
+    number: str
+    vr_number: Optional[str] = None
+    description: str
+    hours: float = 0
+    persons: int = 1
+    hourly_rate: float = 0
+    comment: Optional[str] = None
+    is_approved: bool = False
+    is_rejected: bool = False
+
+class ChangeRequestCreate(ChangeRequestBase):
+    pass
+
+class ChangeRequestRead(ChangeRequestBase):
+    id: int
+    project_id: int
+    created_at: datetime
+    total_hours: float
+    total_cost: float
     model_config = {"from_attributes": True}
 
 

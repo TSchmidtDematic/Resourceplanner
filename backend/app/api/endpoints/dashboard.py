@@ -196,11 +196,11 @@ def get_utilization(months: int = 3, db: Session = Depends(get_db)):
 def get_project_kpis(db: Session = Depends(get_db)):
     """Budget-/Termin-Kennzahlen je aktivem/geplantem Projekt fürs Dashboard.
     Budget/Ist-Aggregation bewusst identisch zu reports.py::export_projects
-    (sum(psp.budget_hours)/sum(booking.total_hours)), damit Dashboard und
-    Excel-Export nicht auseinanderlaufen."""
+    (sum(psp.budget_hours) + genehmigte VR/CR-Stunden, sum(booking.total_hours)),
+    damit Dashboard und Excel-Export nicht auseinanderlaufen."""
     projects = (
         db.query(Project)
-        .options(joinedload(Project.psp_elements), joinedload(Project.bookings))
+        .options(joinedload(Project.psp_elements), joinedload(Project.bookings), joinedload(Project.change_requests))
         .filter(Project.status.in_([ProjectStatus.ACTIVE, ProjectStatus.PLANNING]))
         .order_by(Project.project_number)
         .all()
@@ -209,7 +209,9 @@ def get_project_kpis(db: Session = Depends(get_db)):
     today = date.today()
     result = []
     for proj in projects:
-        budget_hours = sum(psp.budget_hours or 0 for psp in proj.psp_elements)
+        budget_hours = sum(psp.budget_hours or 0 for psp in proj.psp_elements) + sum(
+            cr.total_hours for cr in proj.change_requests if cr.is_approved
+        )
         booked_hours = sum(b.total_hours or 0 for b in proj.bookings)
         hard_hours = sum(b.total_hours or 0 for b in proj.bookings if b.booking_type == BookingType.HARD)
 

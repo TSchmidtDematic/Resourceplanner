@@ -4,10 +4,11 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
-from app.models.models import Project, PSPElement, PSPTemplate, ProjectStatus, Booking, Employee
+from app.models.models import Project, PSPElement, PSPTemplate, ProjectStatus, Booking, Employee, ChangeRequest
 from app.schemas.schemas import (
     ProjectCreate, ProjectRead, ProjectUpdate, ProjectListRead,
     PSPElementCreate, PSPElementRead,
+    ChangeRequestCreate, ChangeRequestRead,
 )
 from app.core.project_status import sync_completed_projects
 from app.core.deps import require_planner
@@ -169,6 +170,67 @@ def delete_psp(
             f"PSP-Element hat {booking_count} Buchung(en) und kann nicht gelöscht werden.",
         )
     db.delete(psp)
+    db.commit()
+
+
+# ─── VR/CR (Violence Request / Change Request) ────────────────────────────────
+
+def _check_psp_belongs_to_project(psp_element_id: int, project_id: int, db: Session) -> None:
+    psp = db.get(PSPElement, psp_element_id)
+    if not psp or psp.project_id != project_id:
+        raise HTTPException(400, "PSP-Element gehört nicht zu diesem Projekt")
+
+
+@router.get("/{project_id}/change-requests", response_model=List[ChangeRequestRead])
+def list_change_requests(project_id: int, db: Session = Depends(get_db)):
+    _load_full_or_404(project_id, db)
+    return (
+        db.query(ChangeRequest)
+        .filter(ChangeRequest.project_id == project_id)
+        .order_by(ChangeRequest.created_at)
+        .all()
+    )
+
+
+@router.post("/{project_id}/change-requests", response_model=ChangeRequestRead, status_code=201)
+def add_change_request(
+    project_id: int, data: ChangeRequestCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
+    _load_full_or_404(project_id, db)
+    _check_psp_belongs_to_project(data.psp_element_id, project_id, db)
+    cr = ChangeRequest(project_id=project_id, **data.model_dump())
+    db.add(cr)
+    db.commit()
+    db.refresh(cr)
+    return cr
+
+
+@router.put("/{project_id}/change-requests/{cr_id}", response_model=ChangeRequestRead)
+def update_change_request(
+    project_id: int, cr_id: int, data: ChangeRequestCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
+    cr = db.get(ChangeRequest, cr_id)
+    if not cr or cr.project_id != project_id:
+        raise HTTPException(404, "VR/CR nicht gefunden")
+    _check_psp_belongs_to_project(data.psp_element_id, project_id, db)
+    for k, v in data.model_dump().items():
+        setattr(cr, k, v)
+    db.commit()
+    db.refresh(cr)
+    return cr
+
+
+@router.delete("/{project_id}/change-requests/{cr_id}", status_code=204)
+def delete_change_request(
+    project_id: int, cr_id: int,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
+    cr = db.get(ChangeRequest, cr_id)
+    if not cr or cr.project_id != project_id:
+        raise HTTPException(404, "VR/CR nicht gefunden")
+    db.delete(cr)
     db.commit()
 
 

@@ -302,6 +302,7 @@ class Project(Base):
     created_by = relationship("Employee")
     psp_elements = relationship("PSPElement", back_populates="project", cascade="all, delete-orphan")
     bookings = relationship("Booking", back_populates="project", cascade="all, delete-orphan")
+    change_requests = relationship("ChangeRequest", back_populates="project", cascade="all, delete-orphan")
 
 
 class PSPElement(Base):
@@ -316,6 +317,47 @@ class PSPElement(Base):
 
     project = relationship("Project", back_populates="psp_elements")
     bookings = relationship("Booking", back_populates="psp_element")
+
+
+class ChangeRequestType(str, enum.Enum):
+    VR = "VR"
+    CR = "CR"
+
+
+class ChangeRequest(Base):
+    """Violence Request (VR) / Change Request (CR) — Zusatzaufwand, der während der
+    Inbetriebnahme entsteht (fehlerhafte Vorbedingungen auf der Baustelle) oder vom
+    Kunden gewünscht wird. Number/vr_number referenzieren ein unternehmensweites
+    Dokument außerhalb des Tools und sind daher manuelle Freitextfelder, keine
+    Autonummerierung. Genehmigte Stunden fließen dynamisch in die Budget-Berechnung
+    ein (dashboard.py/reports.py) statt budget_hours direkt zu verändern."""
+    __tablename__ = "change_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    psp_element_id = Column(Integer, ForeignKey("psp_elements.id"), nullable=False)
+    type = Column(Enum(ChangeRequestType), nullable=False, default=ChangeRequestType.VR)
+    number = Column(String(50), nullable=False)
+    vr_number = Column(String(50), nullable=True)
+    description = Column(Text, nullable=False)
+    hours = Column(Float, nullable=False, default=0)  # Stunden pro Person; kann negativ sein (Budget-Verschiebung)
+    persons = Column(Integer, nullable=False, default=1)
+    hourly_rate = Column(Float, nullable=False, default=0)
+    comment = Column(Text, nullable=True)
+    is_approved = Column(Boolean, nullable=False, default=False)
+    is_rejected = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    project = relationship("Project", back_populates="change_requests")
+    psp_element = relationship("PSPElement")
+
+    @property
+    def total_hours(self) -> float:
+        return (self.hours or 0) * (self.persons or 1)
+
+    @property
+    def total_cost(self) -> float:
+        return self.total_hours * (self.hourly_rate or 0)
 
 
 class PSPTemplate(Base):

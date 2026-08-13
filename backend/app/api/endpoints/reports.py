@@ -273,6 +273,7 @@ def export_projects(
             joinedload(Project.machine_type),
             joinedload(Project.bookings).joinedload(Booking.employee),
             joinedload(Project.psp_elements),
+            joinedload(Project.change_requests),
         )
         .order_by(Project.project_number)
     )
@@ -308,7 +309,9 @@ def export_projects(
         booked_hours = sum(
             b.total_hours or 0 for b in proj.bookings
         )
-        budget_hours = sum(psp.budget_hours or 0 for psp in proj.psp_elements)
+        budget_hours = sum(psp.budget_hours or 0 for psp in proj.psp_elements) + sum(
+            cr.total_hours for cr in proj.change_requests if cr.is_approved
+        )
         unique_employees = len({b.employee_id for b in hard_bookings if b.employee_id})
 
         data = [
