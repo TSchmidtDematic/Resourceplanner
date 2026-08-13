@@ -1,7 +1,9 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
+from app.core.config import settings
 from app.db.database import Base, engine, get_db, SessionLocal
 from app.core.deps import get_current_user
 from app.models.models import PSPTemplate, MachineCategory
@@ -12,150 +14,82 @@ from app.api.endpoints import (
 
 Base.metadata.create_all(bind=engine)
 
-# Add password_hash column to existing DBs that predate auth
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN password_hash VARCHAR(200)"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+
+def _add_column(table: str, column_ddl: str) -> bool:
+    """Fügt per ALTER TABLE eine Spalte hinzu, falls sie noch fehlt (einfache
+    Alternative zu echten Migrationen für dieses kleine SQLite-Tool).
+    Gibt True zurück, wenn die Spalte neu angelegt wurde. Nur den erwarteten
+    "Spalte existiert bereits"-Fehler abfangen — alle anderen Fehler (z. B.
+    Tabelle fehlt, Tippfehler in der DDL) sollen den Start sichtbar
+    fehlschlagen lassen statt sie stillschweigend zu verschlucken."""
+    with engine.connect() as conn:
+        try:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column_ddl}"))
+            conn.commit()
+            return True
+        except OperationalError as e:
+            if "duplicate column name" in str(e).lower():
+                return False
+            raise
+
+
+_add_column("employees", "password_hash VARCHAR(200)")
 
 # Replace travel_start_date/travel_end_date with travel_out/travel_back booleans
-with engine.connect() as conn:
-    for stmt in (
-        "ALTER TABLE bookings ADD COLUMN travel_out BOOLEAN DEFAULT 0",
-        "ALTER TABLE bookings ADD COLUMN travel_back BOOLEAN DEFAULT 0",
-    ):
-        try:
-            conn.execute(text(stmt))
-            conn.commit()
-        except Exception:
-            pass  # Column already exists
+_add_column("bookings", "travel_out BOOLEAN DEFAULT 0")
+_add_column("bookings", "travel_back BOOLEAN DEFAULT 0")
 
 # Replace commissioning_hours_per_day with hours_per_day + add reduced_day_off
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN hours_per_day FLOAT DEFAULT 10.0"))
-        conn.commit()
+if _add_column("employees", "hours_per_day FLOAT DEFAULT 10.0"):
+    with engine.connect() as conn:
         conn.execute(text(
             "UPDATE employees SET hours_per_day = commissioning_hours_per_day "
             "WHERE commissioning_hours_per_day IS NOT NULL"
         ))
         conn.commit()
-    except Exception:
-        pass  # Column already exists
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN reduced_day_off INTEGER"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("employees", "reduced_day_off INTEGER")
 
 # Move budget_hours from Project to PSPElement (per-element instead of per-project)
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE psp_elements ADD COLUMN budget_hours FLOAT"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("psp_elements", "budget_hours FLOAT")
 
 # Ausrüstung einem Projekt zuordnen können
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE equipment ADD COLUMN assigned_project_id INTEGER"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("equipment", "assigned_project_id INTEGER")
 
 # LAM-Typ (Lastaufnahmemittel) einem Projekt zuordnen können
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE projects ADD COLUMN load_handling_device_id INTEGER"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("projects", "load_handling_device_id INTEGER")
 
 # Büro/Baustelle je Buchung — steuert Produktivität und Überstundenquote
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE bookings ADD COLUMN work_location VARCHAR(10) DEFAULT 'OFFICE'"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("bookings", "work_location VARCHAR(10) DEFAULT 'OFFICE'")
 
 # Bundesland je Mitarbeiter (für landesspezifische Feiertage)
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN german_state VARCHAR(2)"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("employees", "german_state VARCHAR(2)")
 
 # Land je Mitarbeiter (steuert, welche Feiertage/Schulferien im Urlaubsplaner gelten)
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN country_code VARCHAR(2) DEFAULT 'DE'"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("employees", "country_code VARCHAR(2) DEFAULT 'DE'")
 
 # Land je Schulferien-Eintrag (bisher implizit nur Deutschland/Bundesland)
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE school_holidays ADD COLUMN country_code VARCHAR(2) DEFAULT 'DE'"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("school_holidays", "country_code VARCHAR(2) DEFAULT 'DE'")
 
 # Jährlicher Urlaubsanspruch je Mitarbeiter (für Urlaubsplanner/Resturlaub)
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN annual_vacation_days FLOAT DEFAULT 30.0"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("employees", "annual_vacation_days FLOAT DEFAULT 30.0")
 
 # Explizites Überstunden-Flag je Buchung
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE bookings ADD COLUMN overtime_planned BOOLEAN DEFAULT 0"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("bookings", "overtime_planned BOOLEAN DEFAULT 0")
 
 # Fester Stunden-Deckel für Tage mit explizit geplanten Überstunden
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE planning_settings ADD COLUMN max_daily_hours_overtime FLOAT DEFAULT 10.0"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("planning_settings", "max_daily_hours_overtime FLOAT DEFAULT 10.0")
 
 # Online-Status: letzten Zeitstempel einer authentifizierten Anfrage je Nutzer merken
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE employees ADD COLUMN last_seen_at DATETIME"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("employees", "last_seen_at DATETIME")
 
 # Qualifikationen als jährlich zu wiederholende Schulung kennzeichnen können
-with engine.connect() as conn:
-    try:
-        conn.execute(text("ALTER TABLE skills ADD COLUMN requires_annual_training BOOLEAN DEFAULT 0"))
-        conn.commit()
-    except Exception:
-        pass  # Column already exists
+_add_column("skills", "requires_annual_training BOOLEAN DEFAULT 0")
 
 # Manuelle Übersetzungen für Stammdaten-Namen (Abteilung, Standort,
 # Qualifikation, LAM) — name (Deutsch) bleibt Basis-/Fallback-Wert
 for _table in ("departments", "locations", "skills", "load_handling_devices"):
     for _lang in ("en", "es", "lt"):
-        with engine.connect() as conn:
-            try:
-                conn.execute(text(f"ALTER TABLE {_table} ADD COLUMN name_{_lang} VARCHAR(150)"))
-                conn.commit()
-            except Exception:
-                pass  # Column already exists
+        _add_column(_table, f"name_{_lang} VARCHAR(150)")
 
 # Seed default PSP-Nummernschema (nur beim allerersten Start, solange leer)
 with SessionLocal() as _session:
@@ -188,16 +122,34 @@ app = FastAPI(
     version="1.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    # Erlaubt localhost sowie jeden Rechner im privaten Netzwerk (für Kollegen im
-    # selben Büro-/Heimnetz als Beta-Tester) — feste IP-Listen wären bei per DHCP
-    # vergebenen Adressen unpraktisch.
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}):\d+",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+_configured_origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
+
+if _configured_origins:
+    # Produktivbetrieb: nur die in backend/.env fest hinterlegten Origins.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_configured_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+else:
+    print(
+        "WARNUNG: Keine ALLOWED_ORIGINS in backend/.env gesetzt — CORS erlaubt "
+        "vorübergehend jeden Rechner im privaten LAN (Beta-Betrieb). Für "
+        "produktive Umgebungen ALLOWED_ORIGINS setzen (siehe DEPLOYMENT.md 4.3)."
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        # Erlaubt localhost sowie jeden Rechner im privaten Netzwerk (für Kollegen im
+        # selben Büro-/Heimnetz als Beta-Tester) — feste IP-Listen wären bei per DHCP
+        # vergebenen Adressen unpraktisch. Nur als Fallback, solange ALLOWED_ORIGINS
+        # nicht gesetzt ist.
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}):\d+",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 _auth_dep = [Depends(get_current_user)]
 

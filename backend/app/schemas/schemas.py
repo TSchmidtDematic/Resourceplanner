@@ -101,7 +101,7 @@ class VisaRead(VisaBase):
 class EmployeeBase(BaseModel):
     first_name: str
     last_name: str
-    email: str
+    email: EmailStr
     department_id: Optional[int] = None
     location_id: Optional[int] = None
     role: UserRole = UserRole.RESOURCE
@@ -119,7 +119,7 @@ class EmployeeCreate(EmployeeBase):
 class EmployeeUpdate(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
     department_id: Optional[int] = None
     location_id: Optional[int] = None
     role: Optional[UserRole] = None
@@ -133,7 +133,6 @@ class EmployeeUpdate(BaseModel):
 
 class EmployeeRead(EmployeeBase):
     id: int
-    azure_id: Optional[str] = None
     created_at: datetime
     department: Optional[DepartmentRead] = None
     location: Optional[LocationRead] = None

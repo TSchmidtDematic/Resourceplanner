@@ -178,7 +178,6 @@ class Employee(Base):
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)
     email = Column(String(200), nullable=False, unique=True)
-    azure_id = Column(String(200), unique=True, nullable=True)
 
     department_id = Column(Integer, ForeignKey("departments.id"))
     location_id = Column(Integer, ForeignKey("locations.id"))

@@ -1,6 +1,6 @@
 """Excel-Export-Endpunkte für Berichte."""
 import io
-from datetime import date, timedelta
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -15,6 +15,7 @@ from app.models.models import (
     Booking, BookingType, Employee, Project, ProjectStatus,
     PublicHoliday, Absence,
 )
+from app.api.endpoints.gantt import _working_days, _absence_days_in_period
 
 router = APIRouter()
 
@@ -60,16 +61,6 @@ def _auto_width(ws, min_width=10, max_width=40):
             min(max_width, max((len(str(c.value or "")) for c in col), default=min_width) + 2),
         )
         ws.column_dimensions[col_letter].width = width
-
-
-def _working_days(start: date, end: date, holiday_set: set) -> int:
-    count = 0
-    current = start
-    while current <= end:
-        if current.weekday() < 5 and current not in holiday_set:
-            count += 1
-        current += timedelta(days=1)
-    return count
 
 
 def _excel_response(wb: Workbook, filename: str) -> StreamingResponse:
@@ -220,12 +211,7 @@ def export_capacity(
         total_working_days = _working_days(start, end, holiday_set, emp.reduced_day_off)
 
         # Absence days in period
-        absence_days = 0
-        for ab in emp.absences:
-            ab_start = max(ab.start_date, start)
-            ab_end = min(ab.end_date, end)
-            if ab_start <= ab_end:
-                absence_days += _working_days(ab_start, ab_end, holiday_set, emp.reduced_day_off)
+        absence_days = _absence_days_in_period(emp.absences, start, end, holiday_set, emp.reduced_day_off)
 
         available_days = max(0, total_working_days - absence_days)
 

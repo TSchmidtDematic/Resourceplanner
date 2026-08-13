@@ -68,9 +68,9 @@ const en = {
     newPassword: 'New Password',
     confirmPassword: 'Confirm New Password',
     passwordPlaceholder: '••••••••',
-    newPasswordPlaceholder: 'min. 6 characters',
+    newPasswordPlaceholder: 'min. 8 characters, letters + numbers',
     confirmPasswordPlaceholder: 'Repeat',
-    passwordTooShort: 'New password must be at least 6 characters long.',
+    passwordTooShort: 'New password must be at least 8 characters long and contain letters and numbers.',
     passwordMismatch: 'Passwords do not match.',
     passwordChanged: '✓ Password changed successfully.',
     passwordChangeError: 'Error changing password.',
@@ -80,7 +80,7 @@ const en = {
     setPasswordButton: 'Set Password',
     settingPassword: 'Setting...',
     setPasswordSuccess: '✓ Password set successfully.',
-    passwordMinHint: 'Minimum 6 characters required.',
+    passwordMinHint: 'Minimum 8 characters with letters and numbers required.',
   },
   enums: {
     projectStatus: {

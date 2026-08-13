@@ -7,6 +7,7 @@ from app.db.database import get_db
 from app.models.models import Absence, Employee, UserRole
 from app.core.deps import get_current_user
 from app.schemas.schemas import AbsenceCreate, AbsenceUpdate, AbsenceRead
+from app.api.endpoints.gantt import _build_absence_read
 
 router = APIRouter()
 
@@ -26,6 +27,7 @@ def list_absences(
     employee_id: Optional[int] = None,
     start: Optional[date] = None,
     end: Optional[date] = None,
+    current_user: Employee = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     q = db.query(Absence)
@@ -35,7 +37,15 @@ def list_absences(
         q = q.filter(Absence.end_date >= start)
     if end:
         q = q.filter(Absence.start_date <= end)
-    return q.order_by(Absence.start_date).all()
+    absences = q.order_by(Absence.start_date).all()
+
+    # Wie im Gantt-Chart: Mitarbeiter (RESOURCE) sehen bei Kolleg:innen nur, DASS
+    # sie abwesend sind, nicht Art/Notizen (Datenschutz, siehe gantt.py).
+    is_resource = current_user.role == UserRole.RESOURCE
+    return [
+        _build_absence_read(a, mask=is_resource and a.employee_id != current_user.id)
+        for a in absences
+    ]
 
 
 @router.post("/", response_model=AbsenceRead, status_code=201)

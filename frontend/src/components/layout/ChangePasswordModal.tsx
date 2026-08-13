@@ -27,7 +27,9 @@ export default function ChangePasswordModal({ isOpen, onClose }: Props) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(''); setSuccess(false)
-    if (newPw.length < 6) { setError(t('auth.passwordTooShort')); return }
+    if (newPw.length < 8 || !/[a-zA-Z]/.test(newPw) || !/[0-9]/.test(newPw)) {
+      setError(t('auth.passwordTooShort')); return
+    }
     if (newPw !== confirmPw) { setError(t('auth.passwordMismatch')); return }
     setLoading(true)
     try {
@@ -67,7 +69,7 @@ export default function ChangePasswordModal({ isOpen, onClose }: Props) {
             <div>
               <label className="label">{t('auth.newPassword')}</label>
               <input
-                type="password" required minLength={6} value={newPw}
+                type="password" required minLength={8} value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 placeholder={t('auth.newPasswordPlaceholder')}
                 className="input" autoComplete="new-password"

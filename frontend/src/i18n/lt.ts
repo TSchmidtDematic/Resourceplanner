@@ -68,9 +68,9 @@ const lt = {
     newPassword: 'Naujas slaptažodis',
     confirmPassword: 'Patvirtinti naują slaptažodį',
     passwordPlaceholder: '••••••••',
-    newPasswordPlaceholder: 'min. 6 simboliai',
+    newPasswordPlaceholder: 'min. 8 simboliai, raidės ir skaičiai',
     confirmPasswordPlaceholder: 'Pakartoti',
-    passwordTooShort: 'Naujas slaptažodis turi būti bent 6 simbolių.',
+    passwordTooShort: 'Naujas slaptažodis turi būti bent 8 simbolių ir turi turėti raidžių bei skaičių.',
     passwordMismatch: 'Slaptažodžiai nesutampa.',
     passwordChanged: '✓ Slaptažodis sėkmingai pakeistas.',
     passwordChangeError: 'Klaida keičiant slaptažodį.',
@@ -80,7 +80,7 @@ const lt = {
     setPasswordButton: 'Nustatyti slaptažodį',
     settingPassword: 'Nustatoma...',
     setPasswordSuccess: '✓ Slaptažodis sėkmingai nustatytas.',
-    passwordMinHint: 'Reikalingi bent 6 simboliai.',
+    passwordMinHint: 'Reikalingi bent 8 simboliai su raidėmis ir skaičiais.',
   },
   enums: {
     projectStatus: {

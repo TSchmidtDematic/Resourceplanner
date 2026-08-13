@@ -86,7 +86,11 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 **Das ist der wichtigste Schritt.** `SECRET_KEY` signiert die Login-Tokens —
 mit dem Standardwert aus dem Quellcode könnte theoretisch jeder gültige
-Tokens fälschen. Ohne eigene `.env` läuft die App zwar, aber unsicher.
+Tokens fälschen. Ohne eigene `.env` generiert die App beim ersten Start
+automatisch einen zufälligen Schlüssel und speichert ihn in
+`backend/.runtime_secret_key` (läuft also sicher, aber der Schlüssel liegt
+dann auf dem Server statt versioniert in `.env` — für produktive Umgebungen
+trotzdem einen eigenen `SECRET_KEY` setzen).
 
 Optional in derselben `.env` (nur setzen, falls abweichend vom Standard
 gewünscht):
@@ -98,10 +102,12 @@ DATABASE_URL=sqlite:///./resource_planner.db
 
 # Gültigkeitsdauer des Login-Tokens in Minuten (Default: 600 = 10 Stunden)
 ACCESS_TOKEN_EXPIRE_MINUTES=600
-```
 
-Die Felder `azure_tenant_id`/`azure_client_id` in `app/core/config.py` werden
-aktuell von keiner Funktion gelesen (Altlast) — können ignoriert werden.
+# Feste, kommagetrennte Liste erlaubter Origins für CORS (Default: leer —
+# dann sind vorübergehend alle privaten LAN-Adressen erlaubt, siehe Warnung
+# beim Start). Für Produktivbetrieb auf die tatsächliche Frontend-URL setzen:
+ALLOWED_ORIGINS=http://<server-ip-oder-name>
+```
 
 ### 4.4 Datenbank initial anlegen
 

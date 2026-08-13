@@ -6,14 +6,14 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.database import get_db
 from app.models.models import (
     Employee, EmployeeSkill, Visa, Booking, Project, ProjectStatus,
-    Absence, AbsenceType, PublicHoliday,
+    Absence, AbsenceType, PublicHoliday, UserRole,
 )
 from app.schemas.schemas import (
     EmployeeCreate, EmployeeRead, EmployeeUpdate, EmployeeListRead,
     EmployeeSkillCreate, EmployeeSkillRead,
     VisaCreate, VisaRead, VacationSummary,
 )
-from app.core.deps import require_admin
+from app.core.deps import require_admin, require_planner
 from app.core.project_status import sync_completed_projects
 from app.core.german_holidays import holiday_dates_for_state
 from app.api.endpoints.gantt import _absence_days_in_period
@@ -42,7 +42,10 @@ def list_employees(
 
 
 @router.post("/", response_model=EmployeeRead, status_code=201)
-def create_employee(data: EmployeeCreate, db: Session = Depends(get_db)):
+def create_employee(
+    data: EmployeeCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     existing = db.query(Employee).filter(Employee.email == data.email).first()
     if existing:
         raise HTTPException(400, f"E-Mail {data.email} bereits vorhanden")
@@ -92,19 +95,28 @@ def get_vacation_summary(emp_id: int, year: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{emp_id}", response_model=EmployeeRead)
-def update_employee(emp_id: int, data: EmployeeUpdate, db: Session = Depends(get_db)):
+def update_employee(
+    emp_id: int, data: EmployeeUpdate,
+    current_user: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     emp = db.get(Employee, emp_id)
     if not emp:
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
     # exclude_unset (not exclude_none) so reduced_day_off can be explicitly cleared to None
-    for k, v in data.model_dump(exclude_unset=True).items():
+    updates = data.model_dump(exclude_unset=True)
+    if "role" in updates and current_user.role != UserRole.ADMIN:
+        raise HTTPException(403, "Nur Administratoren dürfen Rollen ändern")
+    for k, v in updates.items():
         setattr(emp, k, v)
     db.commit()
     return _load_full(emp_id, db)
 
 
 @router.delete("/{emp_id}", status_code=204)
-def delete_employee(emp_id: int, db: Session = Depends(get_db)):
+def delete_employee(
+    emp_id: int,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     emp = db.get(Employee, emp_id)
     if not emp:
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
@@ -166,7 +178,10 @@ def list_employee_skills(emp_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{emp_id}/skills", response_model=EmployeeSkillRead, status_code=201)
-def add_employee_skill(emp_id: int, data: EmployeeSkillCreate, db: Session = Depends(get_db)):
+def add_employee_skill(
+    emp_id: int, data: EmployeeSkillCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     _load_full_or_404(emp_id, db)
     es = EmployeeSkill(employee_id=emp_id, **data.model_dump())
     db.add(es)
@@ -176,7 +191,10 @@ def add_employee_skill(emp_id: int, data: EmployeeSkillCreate, db: Session = Dep
 
 
 @router.delete("/{emp_id}/skills/{skill_assignment_id}", status_code=204)
-def remove_employee_skill(emp_id: int, skill_assignment_id: int, db: Session = Depends(get_db)):
+def remove_employee_skill(
+    emp_id: int, skill_assignment_id: int,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     es = db.get(EmployeeSkill, skill_assignment_id)
     if not es or es.employee_id != emp_id:
         raise HTTPException(404, "Qualifikation nicht gefunden")
@@ -193,7 +211,10 @@ def list_visas(emp_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{emp_id}/visas", response_model=VisaRead, status_code=201)
-def add_visa(emp_id: int, data: VisaCreate, db: Session = Depends(get_db)):
+def add_visa(
+    emp_id: int, data: VisaCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     _load_full_or_404(emp_id, db)
     visa = Visa(employee_id=emp_id, **data.model_dump())
     db.add(visa)
@@ -203,7 +224,10 @@ def add_visa(emp_id: int, data: VisaCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{emp_id}/visas/{visa_id}", response_model=VisaRead)
-def update_visa(emp_id: int, visa_id: int, data: VisaCreate, db: Session = Depends(get_db)):
+def update_visa(
+    emp_id: int, visa_id: int, data: VisaCreate,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     visa = db.get(Visa, visa_id)
     if not visa or visa.employee_id != emp_id:
         raise HTTPException(404, "Visum nicht gefunden")
@@ -215,7 +239,10 @@ def update_visa(emp_id: int, visa_id: int, data: VisaCreate, db: Session = Depen
 
 
 @router.delete("/{emp_id}/visas/{visa_id}", status_code=204)
-def delete_visa(emp_id: int, visa_id: int, db: Session = Depends(get_db)):
+def delete_visa(
+    emp_id: int, visa_id: int,
+    _: Employee = Depends(require_planner), db: Session = Depends(get_db),
+):
     visa = db.get(Visa, visa_id)
     if not visa or visa.employee_id != emp_id:
         raise HTTPException(404, "Visum nicht gefunden")

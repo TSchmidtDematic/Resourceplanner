@@ -53,6 +53,19 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+def _validate_password_strength(password: str) -> None:
+    if (
+        len(password) < 8
+        or not any(c.isalpha() for c in password)
+        or not any(c.isdigit() for c in password)
+    ):
+        raise HTTPException(
+            422,
+            "Passwort muss mindestens 8 Zeichen lang sein und Buchstaben "
+            "und Zahlen enthalten.",
+        )
+
+
 @router.post("/login", response_model=Token)
 def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
@@ -108,8 +121,7 @@ def set_password(
     user = db.get(Employee, data.employee_id)
     if not user:
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
-    if len(data.new_password) < 6:
-        raise HTTPException(422, "Passwort muss mindestens 6 Zeichen lang sein.")
+    _validate_password_strength(data.new_password)
     user.password_hash = hash_password(data.new_password)
     db.commit()
 
@@ -125,7 +137,6 @@ def change_password(
         raise HTTPException(400, "Kein Passwort gesetzt. Bitte Administrator kontaktieren.")
     if not verify_password(data.current_password, current_user.password_hash):
         raise HTTPException(400, "Aktuelles Passwort ist falsch.")
-    if len(data.new_password) < 6:
-        raise HTTPException(422, "Neues Passwort muss mindestens 6 Zeichen lang sein.")
+    _validate_password_strength(data.new_password)
     current_user.password_hash = hash_password(data.new_password)
     db.commit()

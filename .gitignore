@@ -3,6 +3,7 @@ __pycache__/
 *.db
 *.db-journal
 .env
+.runtime_secret_key
 node_modules/
 dist/
 dist-ssr/

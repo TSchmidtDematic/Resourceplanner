@@ -142,7 +142,9 @@ export default function EmployeeDetail() {
   function handleSetPassword(e: React.FormEvent) {
     e.preventDefault()
     setPwError(''); setPwSuccess(false)
-    if (newPw.length < 6) { setPwError(t('auth.passwordMinHint')); return }
+    if (newPw.length < 8 || !/[a-zA-Z]/.test(newPw) || !/[0-9]/.test(newPw)) {
+      setPwError(t('auth.passwordMinHint')); return
+    }
     if (newPw !== confirmPw) { setPwError(t('auth.passwordMismatch')); return }
     setPasswordMutation.mutate(newPw)
   }
@@ -442,7 +444,7 @@ export default function EmployeeDetail() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPw}
                   onChange={e => setNewPw(e.target.value)}
                   placeholder={t('auth.newPasswordPlaceholder')}
