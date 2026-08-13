@@ -188,6 +188,7 @@ const en = {
     capacityDemandHint: 'Available hours (working time minus absences) compared to already booked project hours, per month.',
     availableHoursLine: 'Available Hours',
     requiredHoursLine: 'Required Hours (booked)',
+    capacityLine: 'Capacity limit (available hrs.)',
   },
   myDashboard: {
     title: 'Hello, {{name}}',

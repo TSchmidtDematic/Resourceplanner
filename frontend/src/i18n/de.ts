@@ -188,6 +188,7 @@ const de = {
     capacityDemandHint: 'Verfügbare Stunden (Arbeitszeit abzüglich Abwesenheiten) im Vergleich zu bereits gebuchten Projektstunden, je Monat.',
     availableHoursLine: 'Verfügbare Stunden',
     requiredHoursLine: 'Benötigte Stunden (gebucht)',
+    capacityLine: 'Kapazitätsgrenze (verfügbare Std.)',
   },
   myDashboard: {
     title: 'Hallo, {{name}}',

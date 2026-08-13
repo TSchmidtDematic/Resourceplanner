@@ -188,6 +188,7 @@ const lt = {
     capacityDemandHint: 'Laisvos valandos (darbo laikas atėmus nebuvimus) lyginant su jau rezervuotomis projekto valandomis, kas mėnesį.',
     availableHoursLine: 'Laisvos valandos',
     requiredHoursLine: 'Reikalingos valandos (rezervuota)',
+    capacityLine: 'Pajėgumo riba (laisvos val.)',
   },
   myDashboard: {
     title: 'Sveiki, {{name}}',

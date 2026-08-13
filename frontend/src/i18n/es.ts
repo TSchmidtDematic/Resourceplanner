@@ -188,6 +188,7 @@ const es = {
     capacityDemandHint: 'Horas disponibles (jornada laboral menos ausencias) frente a las horas de proyecto ya reservadas, por mes.',
     availableHoursLine: 'Horas disponibles',
     requiredHoursLine: 'Horas necesarias (reservadas)',
+    capacityLine: 'Límite de capacidad (horas disponibles)',
   },
   myDashboard: {
     title: 'Hola, {{name}}',

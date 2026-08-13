@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ComposedChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
 import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
@@ -340,13 +340,18 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
   // den insgesamt gebuchten Stunden, angewendet auf die Gesamtauslastung.
   const chartData = data.map(m => {
     const entry: Record<string, string | number> = { month: m.label }
+    const totalAvailable = m.departments.reduce((s, d) => s + d.available_hours, 0)
+    // Kapazitätsgrenze für die Std.-Ansicht — anders als die feste 100%-Linie
+    // in der %-Ansicht ist das je Monat ein anderer Wert (unterschiedliche
+    // Arbeitstage/Abwesenheiten), daher als eigene Linie statt fixer
+    // ReferenceLine (siehe Line "capacity" weiter unten im Chart).
+    entry.capacity = Math.round(totalAvailable * 10) / 10
     if (viewMode === 'hours') {
       // Std.-Ansicht: jedes Segment ist direkt die gebuchte Stundenzahl der
       // Abteilung — keine Normierung nötig.
       m.departments.forEach(d => { entry[d.name] = d.booked_hours })
       return entry
     }
-    const totalAvailable = m.departments.reduce((s, d) => s + d.available_hours, 0)
     const totalBooked = m.departments.reduce((s, d) => s + d.booked_hours, 0)
     const overallPct = totalAvailable > 0 ? (totalBooked / totalAvailable) * 100 : 0
     m.departments.forEach(d => {
@@ -382,7 +387,7 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
         </div>
       </div>
       <ResponsiveContainer width="100%" height={300}>
-        <BarChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
+        <ComposedChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
           <XAxis dataKey="month" tick={{ fontSize: 12, fill: axisColor }} />
           <YAxis
@@ -424,7 +429,22 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
               maxBarSize={48}
             />
           ))}
-        </BarChart>
+          {viewMode === 'hours' && (
+            // Kapazitätsgrenze je Monat (Summe verfügbarer Stunden aller
+            // Abteilungen) — das Std.-Pendant zur 100%-ReferenceLine oben:
+            // wo der gestapelte Balken über diese Linie hinausragt, ist der
+            // Monat überbucht.
+            <Line
+              dataKey="capacity"
+              name={t('dashboard.capacityLine')}
+              stroke="#ef4444"
+              strokeDasharray="5 3"
+              strokeWidth={2}
+              dot={{ r: 3 }}
+              activeDot={{ r: 5 }}
+            />
+          )}
+        </ComposedChart>
       </ResponsiveContainer>
 
       {/* Per-month detail table */}
