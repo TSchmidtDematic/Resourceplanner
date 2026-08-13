@@ -250,9 +250,9 @@ export default function Projects() {
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400 hc:text-gray-200">{p.client_name ?? '–'}</td>
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400 hc:text-gray-200">{p.machine_type?.model_code ?? '–'}</td>
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">
-                      {p.start_date ? format(new Date(p.start_date), 'dd.MM.yy') : '–'}
+                      {p.start_date ? format(parseISO(p.start_date), 'dd.MM.yy') : '–'}
                       {' – '}
-                      {p.end_date ? format(new Date(p.end_date), 'dd.MM.yy') : '–'}
+                      {p.end_date ? format(parseISO(p.end_date), 'dd.MM.yy') : '–'}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">

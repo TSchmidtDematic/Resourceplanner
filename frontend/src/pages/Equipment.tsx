@@ -6,7 +6,7 @@ import { equipmentApi, projectApi } from '../api/endpoints'
 import { EquipmentStatusBadge } from '../components/shared/StatusBadge'
 import { useAuth } from '../contexts/AuthContext'
 import type { Equipment as EquipmentT, EquipmentStatus, ProjectList as ProjectListT } from '../types'
-import { format, differenceInDays } from 'date-fns'
+import { format, differenceInDays, parseISO } from 'date-fns'
 
 const STATUS_OPTIONS: EquipmentStatus[] = ['OK', 'IN_USE', 'DEFECT', 'IN_INSPECTION', 'RETIRED']
 
@@ -256,7 +256,7 @@ export default function Equipment() {
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {filteredEquipment.map(eq => {
                 const daysLeft = eq.next_inspection_date
-                  ? differenceInDays(new Date(eq.next_inspection_date), today)
+                  ? differenceInDays(parseISO(eq.next_inspection_date), today)
                   : null
                 const isWarning = daysLeft !== null && daysLeft <= WARNING_DAYS
                 const isEditing = canEdit && editingId === eq.id
@@ -348,7 +348,7 @@ export default function Equipment() {
                     <td className="px-4 py-3">
                       {eq.next_inspection_date ? (
                         <span className={daysLeft !== null && daysLeft <= 0 ? 'text-red-600 dark:text-red-400 hc:text-red-400 font-medium' : isWarning ? 'text-yellow-700 dark:text-yellow-400 hc:text-yellow-300' : 'text-gray-600 dark:text-gray-400 hc:text-gray-200'}>
-                          {format(new Date(eq.next_inspection_date), 'dd.MM.yyyy')}
+                          {format(parseISO(eq.next_inspection_date), 'dd.MM.yyyy')}
                           {daysLeft !== null && (
                             <span className="ml-1 text-xs">
                               ({daysLeft <= 0 ? t('equipment.overdue') : `${daysLeft}d`})

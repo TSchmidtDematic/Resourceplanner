@@ -434,7 +434,7 @@ export default function ProjectDetail() {
               <Row label={t('projects.lamType')} value={project.load_handling_device ? localizedName(project.load_handling_device, i18n.language) : '–'} />
               <Row
                 label={`${t('common.from')} / ${t('common.to')}`}
-                value={`${project.start_date ? format(new Date(project.start_date), 'dd.MM.yyyy') : '?'} – ${project.end_date ? format(new Date(project.end_date), 'dd.MM.yyyy') : '?'}`}
+                value={`${project.start_date ? format(parseISO(project.start_date), 'dd.MM.yyyy') : '?'} – ${project.end_date ? format(parseISO(project.end_date), 'dd.MM.yyyy') : '?'}`}
               />
               <Row label={t('projects.weekendWork')} value={project.weekend_work_allowed ? t('common.yes') : t('common.no')} />
             </dl>

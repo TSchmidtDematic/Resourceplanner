@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { format, addMonths, startOfMonth, endOfMonth } from 'date-fns'
+import { format, addMonths, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { dashboardApi, ganttApi } from '../api/endpoints'
 import { useAuth } from '../contexts/AuthContext'
 import { ProjectStatusBadge } from '../components/shared/StatusBadge'
@@ -80,7 +80,7 @@ export default function MyDashboard() {
                 <span className="text-sm text-gray-800 dark:text-gray-200 hc:text-white">{w.skill_name}</span>
                 <span className="text-xs text-right">
                   <span className="text-gray-500 dark:text-gray-400 hc:text-gray-300 mr-2">
-                    {t('myDashboard.validUntil', { date: format(new Date(w.valid_until), 'dd.MM.yyyy') })}
+                    {t('myDashboard.validUntil', { date: format(parseISO(w.valid_until), 'dd.MM.yyyy') })}
                   </span>
                   <span className={`font-medium ${w.days_left <= 0 ? 'text-red-600 dark:text-red-400 hc:text-red-400' : 'text-yellow-700 dark:text-yellow-400 hc:text-yellow-300'}`}>
                     {w.days_left <= 0 ? t('myDashboard.expired') : t('myDashboard.daysLeft', { count: w.days_left })}
@@ -117,7 +117,7 @@ export default function MyDashboard() {
                     </td>
                     <td className="px-3 py-2"><ProjectStatusBadge status={p.status} /></td>
                     <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">
-                      {format(new Date(p.my_start_date), 'dd.MM.yyyy')} – {format(new Date(p.my_end_date), 'dd.MM.yyyy')}
+                      {format(parseISO(p.my_start_date), 'dd.MM.yyyy')} – {format(parseISO(p.my_end_date), 'dd.MM.yyyy')}
                     </td>
                     <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200">{p.my_total_hours}</td>
                   </tr>

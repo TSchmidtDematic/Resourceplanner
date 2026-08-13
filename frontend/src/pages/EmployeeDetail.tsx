@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { employeeApi, masterApi, authApi } from '../api/endpoints'
 import { useAuth } from '../contexts/AuthContext'
-import { format } from 'date-fns'
+import { format, parseISO } from 'date-fns'
 import { WEEKDAYS } from '../utils/weekdays'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
@@ -406,7 +406,7 @@ export default function EmployeeDetail() {
                   )}
                   {es.valid_until && (
                     <span className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 ml-2">
-                      {t('employees.validUntil', { date: format(new Date(es.valid_until), 'dd.MM.yyyy') })}
+                      {t('employees.validUntil', { date: format(parseISO(es.valid_until), 'dd.MM.yyyy') })}
                     </span>
                   )}
                 </div>
