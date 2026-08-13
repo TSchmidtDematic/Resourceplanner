@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.database import get_db
 from app.models.models import (
     Employee, EmployeeSkill, Equipment, Project, ProjectStatus,
-    Booking, Absence, AbsenceType, PublicHoliday,
+    Booking, BookingType, Absence, AbsenceType, PublicHoliday,
 )
 from app.schemas.schemas import DashboardStats, EquipmentWarning, MyDashboardData, MyProjectRead, MyQualificationWarning, VacationSummary
 from app.core.deps import get_current_user
@@ -109,6 +109,11 @@ def get_utilization(months: int = 3, db: Session = Depends(get_db)):
     for a in absences:
         emp_absences.setdefault(a.employee_id, []).append(a)
 
+    # Ab wann ein Mitarbeiter im Monat als "Engpass" (Überauslastung) bzw.
+    # "Leerlauf" (Unterauslastung) für die Kostenstellen-Kennzahlen zählt.
+    OVER_UTILIZATION_THRESHOLD_PCT = 100
+    UNDER_UTILIZATION_THRESHOLD_PCT = 50
+
     result = []
     for month_start, month_end in month_ranges:
         month_holidays = [h for h in holidays if month_start <= h.date <= month_end]
@@ -117,7 +122,11 @@ def get_utilization(months: int = 3, db: Session = Depends(get_db)):
         for emp in employees:
             dept_name = emp.department.name if emp.department else "–"
             if dept_name not in dept_data:
-                dept_data[dept_name] = {"available": 0.0, "booked": 0.0, "count": 0}
+                dept_data[dept_name] = {
+                    "available": 0.0, "booked": 0.0, "count": 0,
+                    "working_days": 0, "absence_days": 0, "overtime_hours": 0.0,
+                    "over_utilized": 0, "under_utilized": 0,
+                }
 
             # Bundesweite + (falls gesetzt) bundeslandspezifische Feiertage dieses Mitarbeiters
             h_set = holiday_dates_for_state(month_holidays, emp.german_state)
@@ -130,15 +139,32 @@ def get_utilization(months: int = 3, db: Session = Depends(get_db)):
             avail_hours = round(max(0, emp_wd - absence_days) * emp.work_hours_per_week / days_per_week, 1)
 
             booked = 0.0
+            overtime_hours = 0.0
             for b in emp_bookings.get(emp.id, []):
                 b_s = max(b.start_date, month_start)
                 b_e = min(b.end_date, month_end)
                 if b_e >= b_s:
-                    booked += b.hours_per_day * _working_days(b_s, b_e, h_set, emp.reduced_day_off)
+                    b_hours = b.hours_per_day * _working_days(b_s, b_e, h_set, emp.reduced_day_off)
+                    booked += b_hours
+                    # "Geplante Überstunden": das explizite Planungs-Flag je Buchung,
+                    # nicht die (teurere) tageweise Limit-Überschreitungs-Erkennung
+                    # aus dem Gantt-Chart — entspricht dem, was für die
+                    # Personalkostenplanung tatsächlich eingeplant wurde.
+                    if b.overtime_planned:
+                        overtime_hours += b_hours
+
+            emp_pct = (booked / avail_hours * 100) if avail_hours > 0 else 0
 
             dept_data[dept_name]["available"] += avail_hours
             dept_data[dept_name]["booked"] += round(booked, 1)
             dept_data[dept_name]["count"] += 1
+            dept_data[dept_name]["working_days"] += emp_wd
+            dept_data[dept_name]["absence_days"] += absence_days
+            dept_data[dept_name]["overtime_hours"] += round(overtime_hours, 1)
+            if emp_pct > OVER_UTILIZATION_THRESHOLD_PCT:
+                dept_data[dept_name]["over_utilized"] += 1
+            elif emp_pct < UNDER_UTILIZATION_THRESHOLD_PCT:
+                dept_data[dept_name]["under_utilized"] += 1
 
         result.append({
             "month": month_start.strftime("%Y-%m"),
@@ -152,9 +178,70 @@ def get_utilization(months: int = 3, db: Session = Depends(get_db)):
                         (v["booked"] / v["available"] * 100) if v["available"] > 0 else 0, 1
                     ),
                     "employee_count": v["count"],
+                    "overtime_hours": round(v["overtime_hours"], 1),
+                    "absence_rate_pct": round(
+                        (v["absence_days"] / v["working_days"] * 100) if v["working_days"] > 0 else 0, 1
+                    ),
+                    "over_utilized_count": v["over_utilized"],
+                    "under_utilized_count": v["under_utilized"],
                 }
                 for name, v in sorted(dept_data.items())
             ],
+        })
+
+    return result
+
+
+@router.get("/project-kpis")
+def get_project_kpis(db: Session = Depends(get_db)):
+    """Budget-/Termin-Kennzahlen je aktivem/geplantem Projekt fürs Dashboard.
+    Budget/Ist-Aggregation bewusst identisch zu reports.py::export_projects
+    (sum(psp.budget_hours)/sum(booking.total_hours)), damit Dashboard und
+    Excel-Export nicht auseinanderlaufen."""
+    projects = (
+        db.query(Project)
+        .options(joinedload(Project.psp_elements), joinedload(Project.bookings))
+        .filter(Project.status.in_([ProjectStatus.ACTIVE, ProjectStatus.PLANNING]))
+        .order_by(Project.project_number)
+        .all()
+    )
+
+    today = date.today()
+    result = []
+    for proj in projects:
+        budget_hours = sum(psp.budget_hours or 0 for psp in proj.psp_elements)
+        booked_hours = sum(b.total_hours or 0 for b in proj.bookings)
+        hard_hours = sum(b.total_hours or 0 for b in proj.bookings if b.booking_type == BookingType.HARD)
+
+        # Terminüberschreitung: günstiger Datums-Proxy statt vollständiger
+        # Konflikt-Engine (siehe gantt.py) — reicht für ein Dashboard-KPI.
+        is_over_schedule = any(
+            (proj.start_date and b.start_date < proj.start_date) or
+            (proj.end_date and b.end_date > proj.end_date)
+            for b in proj.bookings
+        )
+
+        # Verbrauchs-Forecast: bei aktuellem Buchungstempo (Std./Woche seit
+        # Projektstart) ist das Budget in wie vielen Wochen aufgebraucht.
+        remaining_weeks = None
+        if proj.start_date and proj.start_date <= today and budget_hours > 0:
+            weeks_elapsed = max(1, (today - proj.start_date).days / 7)
+            burn_rate = booked_hours / weeks_elapsed
+            if burn_rate > 0:
+                remaining_weeks = round((budget_hours - booked_hours) / burn_rate, 1)
+
+        result.append({
+            "id": proj.id,
+            "project_number": proj.project_number,
+            "name": proj.name,
+            "status": proj.status,
+            "budget_hours": round(budget_hours, 1),
+            "booked_hours": round(booked_hours, 1),
+            "budget_utilization_pct": round((booked_hours / budget_hours * 100) if budget_hours > 0 else 0, 1),
+            "is_over_budget": budget_hours > 0 and booked_hours > budget_hours,
+            "is_over_schedule": is_over_schedule,
+            "hard_pct": round((hard_hours / booked_hours * 100) if booked_hours > 0 else 0, 1),
+            "remaining_weeks": remaining_weeks,
         })
 
     return result
