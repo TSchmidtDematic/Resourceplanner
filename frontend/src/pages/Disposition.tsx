@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
@@ -24,6 +25,11 @@ function initialDayWidthForRange(days: number): number {
   return 2.5
 }
 
+function parseIdsParam(value: string | null): number[] {
+  if (!value) return []
+  return value.split(',').map(Number).filter(n => !isNaN(n))
+}
+
 export default function Disposition() {
   const today = new Date()
   const qc = useQueryClient()
@@ -39,17 +45,41 @@ export default function Disposition() {
   }
   const isResource = user?.role === 'RESOURCE'
 
-  const [zoom, setZoom] = useState<ZoomLevel>('week')
-  const [dayWidth, setDayWidth] = useState(24)
-  const [departmentIds, setDepartmentIds] = useState<number[]>([])
-  const [projectId, setProjectId] = useState<number | ''>('')
-  const [employeeIds, setEmployeeIds] = useState<number[]>([])
-  const [employeeSearch, setEmployeeSearch] = useState('')
-  const [centerDate, setCenterDate] = useState(today)
+  // Filter/Ansicht werden in der URL gespiegelt, damit sie einen Reload,
+  // "Zurück" im Browser und geteilte Links überstehen (statt bei jeder
+  // Navigation verloren zu gehen). Nur einmal beim Mount aus den
+  // Such-Parametern gelesen — Aktualisierung danach über den Effekt unten.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialZoom = (searchParams.get('zoom') as ZoomLevel) || 'week'
+  const initialCustomRange = (() => {
+    const start = searchParams.get('rangeStart')
+    const end = searchParams.get('rangeEnd')
+    return start && end ? { start, end } : null
+  })()
 
-  const [customRange, setCustomRange] = useState<{ start: string; end: string } | null>(null)
-  const [rangeStartInput, setRangeStartInput] = useState(format(today, 'yyyy-MM-dd'))
-  const [rangeEndInput, setRangeEndInput] = useState(format(addMonths(today, 5), 'yyyy-MM-dd'))
+  const [zoom, setZoom] = useState<ZoomLevel>(initialZoom)
+  const [dayWidth, setDayWidth] = useState(() => {
+    if (initialCustomRange) {
+      const days = differenceInDays(parseISO(initialCustomRange.end), parseISO(initialCustomRange.start)) + 1
+      return initialDayWidthForRange(days)
+    }
+    return initialZoom === 'month' ? 8 : 24
+  })
+  const [departmentIds, setDepartmentIds] = useState<number[]>(() => parseIdsParam(searchParams.get('dept')))
+  const [projectId, setProjectId] = useState<number | ''>(() => {
+    const p = searchParams.get('project')
+    return p ? Number(p) : ''
+  })
+  const [employeeIds, setEmployeeIds] = useState<number[]>(() => parseIdsParam(searchParams.get('emp')))
+  const [employeeSearch, setEmployeeSearch] = useState('')
+  const [centerDate, setCenterDate] = useState(() => {
+    const c = searchParams.get('center')
+    return c ? parseISO(c) : today
+  })
+
+  const [customRange, setCustomRange] = useState<{ start: string; end: string } | null>(initialCustomRange)
+  const [rangeStartInput, setRangeStartInput] = useState(initialCustomRange?.start ?? format(today, 'yyyy-MM-dd'))
+  const [rangeEndInput, setRangeEndInput] = useState(initialCustomRange?.end ?? format(addMonths(today, 5), 'yyyy-MM-dd'))
 
   const [modalOpen, setModalOpen] = useState(false)
   const [defaultEmployeeId, setDefaultEmployeeId] = useState<number | undefined>()
@@ -93,6 +123,25 @@ export default function Disposition() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  // Filter/Ansicht zurück in die URL schreiben (replace, damit nicht bei
+  // jedem Klick ein Browser-Verlaufseintrag entsteht). dayWidth bleibt
+  // bewusst außen vor — ändert sich kontinuierlich beim Mausrad-Zoom.
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (zoom !== 'week') next.set('zoom', zoom)
+    if (departmentIds.length > 0) next.set('dept', departmentIds.join(','))
+    if (projectId) next.set('project', String(projectId))
+    if (employeeIds.length > 0) next.set('emp', employeeIds.join(','))
+    if (customRange) {
+      next.set('rangeStart', customRange.start)
+      next.set('rangeEnd', customRange.end)
+    } else if (format(centerDate, 'yyyy-MM-dd') !== format(today, 'yyyy-MM-dd')) {
+      next.set('center', format(centerDate, 'yyyy-MM-dd'))
+    }
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom, departmentIds, projectId, employeeIds, centerDate, customRange])
 
   const { viewStart, viewEnd } = useMemo(() => {
     if (customRange) {
