@@ -3,7 +3,7 @@ import type {
   Department, Location, Skill, MachineType, LoadHandlingDevice,
   Employee, EmployeeList, EmployeeSkill, Visa,
   Equipment, Project, ProjectList, PSPElement, PSPTemplate,
-  Booking, GanttData, AvailableEmployee, ValidateResponse, BookingHistoryEntry, OnlineUser,
+  Booking, GanttData, AvailableEmployee, ValidateResponse, BookingHistoryEntry, OnlineUser, ProjectStatus,
   Absence, PublicHoliday,
   DashboardStats, MyDashboardData, VacationSummary, SchoolHoliday,
   BackupSettings, BackupFileInfo, PlanningSettings, WorkLocation,
@@ -234,6 +234,10 @@ export interface DeptUtilization {
   booked_hours: number
   utilization_pct: number
   employee_count: number
+  overtime_hours: number
+  absence_rate_pct: number
+  over_utilized_count: number
+  under_utilized_count: number
 }
 export interface UtilizationMonth {
   month: string
@@ -241,9 +245,24 @@ export interface UtilizationMonth {
   departments: DeptUtilization[]
 }
 
+export interface ProjectKpi {
+  id: number
+  project_number: string
+  name: string
+  status: ProjectStatus
+  budget_hours: number
+  booked_hours: number
+  budget_utilization_pct: number
+  is_over_budget: boolean
+  is_over_schedule: boolean
+  hard_pct: number
+  remaining_weeks: number | null
+}
+
 export const dashboardApi = {
   getStats: () => api.get<DashboardStats>('/dashboard/stats').then(r => r.data),
   getUtilization: (months = 3) =>
     api.get<UtilizationMonth[]>('/dashboard/utilization', { params: { months } }).then(r => r.data),
+  getProjectKpis: () => api.get<ProjectKpi[]>('/dashboard/project-kpis').then(r => r.data),
   getMy: () => api.get<MyDashboardData>('/dashboard/my').then(r => r.data),
 }

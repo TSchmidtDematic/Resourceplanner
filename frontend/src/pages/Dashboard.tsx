@@ -4,10 +4,22 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
-import { dashboardApi, type UtilizationMonth } from '../api/endpoints'
+import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
 import { useTheme } from '../contexts/ThemeContext'
 
 const DEPT_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4', '#ef4444', '#ec4899']
+const FORECAST_MONTHS = 12
+
+// Auslastungs-Farbschwellen — an einer Stelle definiert, damit Chart, Tabelle
+// und Stat-Cards exakt dieselben Grenzen verwenden (siehe auch GanttChart.tsx
+// linkes Panel, das dieselben 100%/80%-Schwellen nutzt).
+function utilizationTextColor(pct: number): string {
+  return pct > 100
+    ? 'text-red-700 dark:text-red-400 hc:text-red-400'
+    : pct > 80
+      ? 'text-yellow-700 dark:text-yellow-400 hc:text-yellow-300'
+      : 'text-green-700 dark:text-green-400 hc:text-green-400'
+}
 
 export default function Dashboard() {
   const { t } = useTranslation()
@@ -15,6 +27,25 @@ export default function Dashboard() {
     queryKey: ['dashboard-stats'],
     queryFn: dashboardApi.getStats,
   })
+  const { data: utilization = [], isLoading: utilizationLoading } = useQuery({
+    queryKey: ['dashboard-utilization', FORECAST_MONTHS],
+    queryFn: () => dashboardApi.getUtilization(FORECAST_MONTHS),
+  })
+  const { data: projectKpis = [] } = useQuery({
+    queryKey: ['dashboard-project-kpis'],
+    queryFn: dashboardApi.getProjectKpis,
+  })
+
+  // Kapazitätsengpass-Frühwarnung: Abteilungen, die in einem der *künftigen*
+  // Monate (alles außer dem aktuellen, erstem Eintrag) über 100% liegen —
+  // reine Ableitung aus den ohnehin schon geladenen Prognose-Daten, kein
+  // eigener Endpoint nötig, da get_utilization die Monate ab heute nach
+  // vorne aufbaut.
+  const futureOverloadedDepts = new Set(
+    utilization.slice(1).flatMap(m => m.departments.filter(d => d.utilization_pct > 100).map(d => d.name))
+  )
+  const overBudgetCount = projectKpis.filter(p => p.is_over_budget).length
+  const overScheduleCount = projectKpis.filter(p => p.is_over_schedule).length
 
   if (isLoading) return <div className="p-8 text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</div>
 
@@ -22,7 +53,7 @@ export default function Dashboard() {
     <div className="p-8">
       <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white mb-6">{t('dashboard.title')}</h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
         <StatCard label={t('dashboard.activeEmployees')} value={data?.total_employees ?? 0} icon="👷" color="blue" />
         <StatCard label={t('dashboard.activeProjects')} value={data?.active_projects ?? 0} icon="🏗️" color="green" />
         <StatCard
@@ -33,9 +64,48 @@ export default function Dashboard() {
         />
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+        <StatCard
+          label={t('dashboard.projectsOverBudget')}
+          value={overBudgetCount}
+          icon="💸"
+          color={overBudgetCount ? 'red' : 'gray'}
+        />
+        <StatCard
+          label={t('dashboard.projectsOverSchedule')}
+          value={overScheduleCount}
+          icon="📅"
+          color={overScheduleCount ? 'yellow' : 'gray'}
+        />
+        <StatCard
+          label={t('dashboard.capacityWarning')}
+          value={futureOverloadedDepts.size}
+          icon="🔮"
+          color={futureOverloadedDepts.size ? 'yellow' : 'gray'}
+        />
+      </div>
+
       {/* Utilization chart */}
       <div className="mb-6">
-        <UtilizationChart />
+        <UtilizationChart data={utilization} isLoading={utilizationLoading} />
+      </div>
+
+      {/* Abteilungs-Kennzahlen (Kostenstellen-Controlling) */}
+      <div className="card mb-6">
+        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('dashboard.deptKpiTitle')}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-4">{t('dashboard.deptKpiHint')}</p>
+        {utilizationLoading ? (
+          <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</p>
+        ) : (
+          <DeptKpiTable month={utilization[0]} />
+        )}
+      </div>
+
+      {/* Projekt-Kennzahlen (Projekt-Controlling) */}
+      <div className="card mb-6">
+        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('dashboard.projectKpiTitle')}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-4">{t('dashboard.projectKpiHint')}</p>
+        <ProjectKpiTable projects={projectKpis} />
       </div>
 
       <div className="card">
@@ -61,7 +131,110 @@ export default function Dashboard() {
   )
 }
 
-function UtilizationChart() {
+// ─── Abteilungs-Kennzahlen-Tabelle ──────────────────────────────────────────
+
+function DeptKpiTable({ month }: { month?: UtilizationMonth }) {
+  const { t } = useTranslation()
+  if (!month || month.departments.length === 0) {
+    return <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('dashboard.utilizationNoData')}</p>
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
+          <tr>
+            <th className="text-left px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('common.name')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colUtilization')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colOvertime')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colAbsenceRate')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colOverUtilized')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colUnderUtilized')}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+          {month.departments.map(d => (
+            <tr key={d.name} className="hover:bg-gray-50 dark:hover:bg-gray-800 hc:hover:bg-gray-800">
+              <td className="px-3 py-2 text-gray-800 dark:text-gray-200 hc:text-white">{d.name}</td>
+              <td className={`px-3 py-2 text-right font-medium tabular-nums ${utilizationTextColor(d.utilization_pct)}`}>{d.utilization_pct}%</td>
+              <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-400 hc:text-gray-200 tabular-nums">{d.overtime_hours}h</td>
+              <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-400 hc:text-gray-200 tabular-nums">{d.absence_rate_pct}%</td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {d.over_utilized_count > 0
+                  ? <span className="badge-red">{d.over_utilized_count}</span>
+                  : <span className="text-gray-400 dark:text-gray-500 hc:text-gray-300">–</span>}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {d.under_utilized_count > 0
+                  ? <span className="badge-yellow">{d.under_utilized_count}</span>
+                  : <span className="text-gray-400 dark:text-gray-500 hc:text-gray-300">–</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ─── Projekt-Kennzahlen-Tabelle ─────────────────────────────────────────────
+
+function ProjectKpiTable({ projects }: { projects: ProjectKpi[] }) {
+  const { t } = useTranslation()
+  if (projects.length === 0) {
+    return <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('dashboard.noProjects')}</p>
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
+          <tr>
+            <th className="text-left px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colProject')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colBudgetHours')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colBookedHours')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colBudgetUtilization')}</th>
+            <th className="text-right px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colHardShare')}</th>
+            <th className="text-left px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colFlags')}</th>
+            <th className="text-left px-3 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('dashboard.colForecast')}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+          {projects.map(p => (
+            <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 hc:hover:bg-gray-800">
+              <td className="px-3 py-2 text-gray-800 dark:text-gray-200 hc:text-white">
+                <span className="font-medium">{p.project_number}</span>
+                <span className="text-gray-500 dark:text-gray-400 hc:text-gray-300"> — {p.name}</span>
+              </td>
+              <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-400 hc:text-gray-200 tabular-nums">
+                {p.budget_hours > 0 ? `${p.budget_hours}h` : '–'}
+              </td>
+              <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-400 hc:text-gray-200 tabular-nums">{p.booked_hours}h</td>
+              <td className={`px-3 py-2 text-right font-medium tabular-nums ${p.budget_hours > 0 ? utilizationTextColor(p.budget_utilization_pct) : 'text-gray-400 dark:text-gray-500 hc:text-gray-300'}`}>
+                {p.budget_hours > 0 ? `${p.budget_utilization_pct}%` : '–'}
+              </td>
+              <td className="px-3 py-2 text-right text-gray-600 dark:text-gray-400 hc:text-gray-200 tabular-nums">{p.hard_pct}%</td>
+              <td className="px-3 py-2">
+                <div className="flex gap-1.5 flex-wrap">
+                  {p.is_over_budget && <span className="badge-red">⚠ {t('dashboard.flagOverBudget')}</span>}
+                  {p.is_over_schedule && <span className="badge-yellow">📅 {t('dashboard.flagOverSchedule')}</span>}
+                  {!p.is_over_budget && !p.is_over_schedule && <span className="text-gray-400 dark:text-gray-500 hc:text-gray-300">–</span>}
+                </div>
+              </td>
+              <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200">
+                {p.remaining_weeks !== null && p.remaining_weeks <= 8 ? (
+                  p.remaining_weeks < 0
+                    ? <span className="text-red-600 dark:text-red-400 hc:text-red-400">{t('dashboard.forecastExceeded')}</span>
+                    : <span className="text-yellow-700 dark:text-yellow-400 hc:text-yellow-300">{t('dashboard.forecastWeeksLeft', { weeks: p.remaining_weeks })}</span>
+                ) : '–'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoading: boolean }) {
   const { t } = useTranslation()
   const { theme } = useTheme()
   const isDarkish = theme === 'dark' || theme === 'hc'
@@ -70,11 +243,6 @@ function UtilizationChart() {
   const tooltipBg = isDarkish ? '#1f2937' : '#ffffff'
   const tooltipBorder = isDarkish ? '#4b5563' : '#e5e7eb'
   const tooltipText = isDarkish ? '#f3f4f6' : '#111827'
-
-  const { data = [], isLoading } = useQuery({
-    queryKey: ['dashboard-utilization', 12],
-    queryFn: () => dashboardApi.getUtilization(12),
-  })
 
   if (isLoading) return (
     <div className="card h-40 flex items-center justify-center text-gray-400 dark:text-gray-500 hc:text-gray-300 text-sm">
@@ -106,6 +274,11 @@ function UtilizationChart() {
     })
     return entry
   })
+  // Erster Eintrag = laufender Monat (Ist, teils noch nicht abgeschlossen),
+  // alle folgenden Monate sind reine Planungs-/Buchungs-Prognose — die
+  // Datenbasis dafür existiert schon (zukünftige Buchungen), siehe
+  // get_utilization in dashboard.py.
+  const forecastBoundaryLabel = data.length > 1 ? data[0].label : null
 
   return (
     <div className="card">
@@ -131,6 +304,14 @@ function UtilizationChart() {
             strokeDasharray="5 3"
             label={{ value: t('dashboard.overbooked'), position: 'right', fill: '#ef4444', fontSize: 11 }}
           />
+          {forecastBoundaryLabel && (
+            <ReferenceLine
+              x={forecastBoundaryLabel}
+              stroke={axisColor}
+              strokeDasharray="2 4"
+              label={{ value: t('dashboard.forecastFromHere'), position: 'top', fill: axisColor, fontSize: 11 }}
+            />
+          )}
           {deptNames.map(name => (
             <Bar
               key={name}
@@ -170,9 +351,7 @@ function UtilizationChart() {
                   return (
                     <td
                       key={m.month}
-                      className={`text-right py-1.5 px-3 font-medium tabular-nums ${
-                        pct > 100 ? 'text-red-600 dark:text-red-400 hc:text-red-400' : pct > 80 ? 'text-yellow-600 dark:text-yellow-400 hc:text-yellow-300' : 'text-green-700 dark:text-green-400 hc:text-green-400'
-                      }`}
+                      className={`text-right py-1.5 px-3 font-medium tabular-nums ${utilizationTextColor(pct)}`}
                     >
                       {pct}%
                     </td>
