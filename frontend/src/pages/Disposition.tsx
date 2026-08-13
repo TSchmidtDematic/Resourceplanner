@@ -111,6 +111,7 @@ export default function Disposition() {
       qc.invalidateQueries({ queryKey: ['gantt'] })
       alert(t('disposition.seedSuccess', { added: result.added, total: result.total }))
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleNewBooking() {
@@ -140,6 +141,7 @@ export default function Disposition() {
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof bookingApi.update>[1] }) =>
       bookingApi.update(id, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['gantt'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleResizeBooking(booking: GanttBooking, edge: 'start' | 'end', deltaDays: number) {
@@ -183,6 +185,7 @@ export default function Disposition() {
       qc.invalidateQueries({ queryKey: ['gantt'] })
       qc.invalidateQueries({ queryKey: ['absences'] })
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleMoveAbsence(absence: Absence, deltaDays: number, newEmployeeId?: number) {

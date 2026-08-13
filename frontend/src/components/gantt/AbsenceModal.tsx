@@ -104,6 +104,7 @@ export default function AbsenceModal({
       invalidate()
       if (editingId === id) resetForm()
     },
+    onError: () => setFormError(t('gantt.savingError')),
   })
 
   function handleAdd(e: React.FormEvent) {

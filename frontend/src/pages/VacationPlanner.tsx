@@ -148,6 +148,7 @@ export default function VacationPlanner() {
       qc.invalidateQueries({ queryKey: ['absences', employeeId] })
       qc.invalidateQueries({ queryKey: ['gantt'] })
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function dateStrFor(month: number, day: number): string {

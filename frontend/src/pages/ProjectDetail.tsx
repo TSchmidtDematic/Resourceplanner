@@ -68,6 +68,7 @@ export default function ProjectDetail() {
   const unassignEquipmentMutation = useMutation({
     mutationFn: (id: number) => equipmentApi.update(id, { assigned_project_id: null }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['equipment'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const [notifyModalOpen, setNotifyModalOpen] = useState(false)
@@ -121,6 +122,7 @@ export default function ProjectDetail() {
   const regeneratePSP = useMutation({
     mutationFn: () => projectApi.regeneratePSP(projectId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const [showAddPsp, setShowAddPsp] = useState(false)
@@ -130,18 +132,21 @@ export default function ProjectDetail() {
   const addPspMutation = useMutation({
     mutationFn: (d: { code: string; description?: string; trade_id?: string; budget_hours?: number }) => projectApi.addPSP(projectId, d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['project', projectId] }); setShowAddPsp(false) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   // Für "Bearbeiten" (Code/Name) — schließt den Bearbeitungsmodus nach dem Speichern
   const updatePspMutation = useMutation({
     mutationFn: ({ id, d }: { id: number; d: { code: string; description?: string; trade_id?: string; budget_hours?: number } }) =>
       projectApi.updatePSP(projectId, id, d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['project', projectId] }); setPspEditingId(null) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   // Für das direkte Budget-Feld — unabhängig vom Bearbeitungsmodus, kein Schließen einer offenen Zeile
   const updateBudgetMutation = useMutation({
     mutationFn: ({ id, d }: { id: number; d: { code: string; description?: string; trade_id?: string; budget_hours?: number } }) =>
       projectApi.updatePSP(projectId, id, d),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deletePspMutation = useMutation({
     mutationFn: (id: number) => projectApi.deletePSP(projectId, id),
@@ -187,6 +192,7 @@ export default function ProjectDetail() {
   const updateStatus = useMutation({
     mutationFn: (status: string) => projectApi.update(projectId, { status } as any),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const updateMutation = useMutation({
@@ -207,6 +213,7 @@ export default function ProjectDetail() {
       qc.invalidateQueries({ queryKey: ['projects'] })
       setEditForm(null)
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deleteMutation = useMutation({

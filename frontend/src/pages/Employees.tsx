@@ -57,16 +57,19 @@ export default function Employees() {
       setShowForm(false)
       resetHoursForm()
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deactivateMutation = useMutation({
     mutationFn: employeeApi.deactivate,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const reactivateMutation = useMutation({
     mutationFn: employeeApi.reactivate,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deletePermanentlyMutation = useMutation({

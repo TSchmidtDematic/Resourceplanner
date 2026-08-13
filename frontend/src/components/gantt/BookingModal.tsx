@@ -351,7 +351,7 @@ export default function BookingModal({
 
   const canNotify = entryKind === 'HARD' && !!employeeId
   const isPending = createMutation.isPending || updateMutation.isPending || createAndNotifyMutation.isPending || createAbsenceMutation.isPending
-  const isError = createMutation.isError || updateMutation.isError || createAndNotifyMutation.isError || createAbsenceMutation.isError
+  const isError = createMutation.isError || updateMutation.isError || createAndNotifyMutation.isError || createAbsenceMutation.isError || deleteMutation.isError
 
   return (
     <Dialog open={isOpen} onClose={onClose} className="relative z-50">

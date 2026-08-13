@@ -74,6 +74,7 @@ export default function Projects() {
   const createMutation = useMutation({
     mutationFn: projectApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['projects'] }); setShowForm(false) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
