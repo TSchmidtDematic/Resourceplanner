@@ -107,6 +107,7 @@ class Department(Base):
     name_en = Column(String(100), nullable=True)
     name_es = Column(String(100), nullable=True)
     name_lt = Column(String(100), nullable=True)
+    hourly_rate = Column(Float, nullable=True)  # z.B. für VR/CR-Kalkulation (ChangeRequest)
 
     employees = relationship("Employee", back_populates="department")
 
@@ -336,6 +337,10 @@ class ChangeRequest(Base):
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     psp_element_id = Column(Integer, ForeignKey("psp_elements.id"), nullable=False)
+    # Optional — steuert nur die Vorbelegung von hourly_rate aus dem in Stammdaten
+    # gepflegten Abteilungs-Stundensatz; hourly_rate bleibt danach frei editierbar,
+    # da im Einzelfall abweichende Sätze vereinbart werden können.
+    department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     type = Column(Enum(ChangeRequestType), nullable=False, default=ChangeRequestType.VR)
     number = Column(String(50), nullable=False)
     vr_number = Column(String(50), nullable=True)
@@ -350,6 +355,7 @@ class ChangeRequest(Base):
 
     project = relationship("Project", back_populates="change_requests")
     psp_element = relationship("PSPElement")
+    department = relationship("Department")
 
     @property
     def total_hours(self) -> float:

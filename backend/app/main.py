@@ -94,6 +94,12 @@ for _table in ("departments", "locations", "skills", "load_handling_devices"):
     for _lang in ("en", "es", "lt"):
         _add_column(_table, f"name_{_lang} VARCHAR(150)")
 
+# Stundensatz je Abteilung (Stammdaten) — Vorbelegung für die VR/CR-Kalkulation
+_add_column("departments", "hourly_rate FLOAT")
+
+# Welche Abteilung den Stundensatz eines VR/CR-Eintrags vorbelegt hat
+_add_column("change_requests", "department_id INTEGER")
+
 # Seed default PSP-Nummernschema (nur beim allerersten Start, solange leer)
 with SessionLocal() as _session:
     if _session.query(PSPTemplate).count() == 0:

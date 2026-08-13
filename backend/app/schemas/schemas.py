@@ -16,6 +16,7 @@ class DepartmentBase(BaseModel):
     name_en: Optional[str] = None
     name_es: Optional[str] = None
     name_lt: Optional[str] = None
+    hourly_rate: Optional[float] = None
 
 class DepartmentCreate(DepartmentBase):
     pass
@@ -256,6 +257,7 @@ class PSPElementRead(PSPElementBase):
 
 class ChangeRequestBase(BaseModel):
     psp_element_id: int
+    department_id: Optional[int] = None
     type: ChangeRequestType = ChangeRequestType.VR
     number: str
     vr_number: Optional[str] = None
