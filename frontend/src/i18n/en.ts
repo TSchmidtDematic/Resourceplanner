@@ -181,6 +181,13 @@ const en = {
     flagOverSchedule: 'Behind schedule',
     forecastExceeded: 'Budget already exceeded',
     forecastWeeksLeft: '~{{weeks}} weeks left',
+    viewModePct: '%',
+    viewModeHours: 'Hrs.',
+    hoursLabel: 'Hours',
+    capacityDemandTitle: 'Capacity vs. Demand',
+    capacityDemandHint: 'Available hours (working time minus absences) compared to already booked project hours, per month.',
+    availableHoursLine: 'Available Hours',
+    requiredHoursLine: 'Required Hours (booked)',
   },
   myDashboard: {
     title: 'Hello, {{name}}',

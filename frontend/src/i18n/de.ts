@@ -181,6 +181,13 @@ const de = {
     flagOverSchedule: 'Termin überschritten',
     forecastExceeded: 'Budget bereits aufgebraucht',
     forecastWeeksLeft: 'noch ~{{weeks}} Wochen',
+    viewModePct: '%',
+    viewModeHours: 'Std.',
+    hoursLabel: 'Stunden',
+    capacityDemandTitle: 'Angebot vs. Bedarf',
+    capacityDemandHint: 'Verfügbare Stunden (Arbeitszeit abzüglich Abwesenheiten) im Vergleich zu bereits gebuchten Projektstunden, je Monat.',
+    availableHoursLine: 'Verfügbare Stunden',
+    requiredHoursLine: 'Benötigte Stunden (gebucht)',
   },
   myDashboard: {
     title: 'Hallo, {{name}}',

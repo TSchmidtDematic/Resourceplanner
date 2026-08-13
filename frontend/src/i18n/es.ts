@@ -181,6 +181,13 @@ const es = {
     flagOverSchedule: 'Plazo superado',
     forecastExceeded: 'Presupuesto ya agotado',
     forecastWeeksLeft: '~{{weeks}} semanas restantes',
+    viewModePct: '%',
+    viewModeHours: 'Horas',
+    hoursLabel: 'Horas',
+    capacityDemandTitle: 'Oferta vs. demanda',
+    capacityDemandHint: 'Horas disponibles (jornada laboral menos ausencias) frente a las horas de proyecto ya reservadas, por mes.',
+    availableHoursLine: 'Horas disponibles',
+    requiredHoursLine: 'Horas necesarias (reservadas)',
   },
   myDashboard: {
     title: 'Hola, {{name}}',

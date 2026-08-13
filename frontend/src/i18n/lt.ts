@@ -181,6 +181,13 @@ const lt = {
     flagOverSchedule: 'Terminas viršytas',
     forecastExceeded: 'Biudžetas jau išnaudotas',
     forecastWeeksLeft: 'liko ~{{weeks}} sav.',
+    viewModePct: '%',
+    viewModeHours: 'val.',
+    hoursLabel: 'Valandos',
+    capacityDemandTitle: 'Pasiūla vs. poreikis',
+    capacityDemandHint: 'Laisvos valandos (darbo laikas atėmus nebuvimus) lyginant su jau rezervuotomis projekto valandomis, kas mėnesį.',
+    availableHoursLine: 'Laisvos valandos',
+    requiredHoursLine: 'Reikalingos valandos (rezervuota)',
   },
   myDashboard: {
     title: 'Sveiki, {{name}}',

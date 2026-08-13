@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
 import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
@@ -83,6 +84,11 @@ export default function Dashboard() {
           icon="🔮"
           color={futureOverloadedDepts.size ? 'yellow' : 'gray'}
         />
+      </div>
+
+      {/* Angebot vs. Bedarf: verfügbare vs. gebuchte Stunden gesamt */}
+      <div className="mb-6">
+        <CapacityDemandChart data={utilization} isLoading={utilizationLoading} />
       </div>
 
       {/* Utilization chart */}
@@ -234,8 +240,77 @@ function ProjectKpiTable({ projects }: { projects: ProjectKpi[] }) {
   )
 }
 
+// ─── Angebot vs. Bedarf (verfügbare vs. gebuchte Stunden, gesamt) ──────────
+// "Verfügbare Stunden" = Summe aus Arbeitsstunden/Tag der Mitarbeiter abzüglich
+// Abwesenheiten (dieselbe available_hours-Berechnung wie im bestehenden
+// Auslastungs-Chart). "Benötigte Stunden" = Summe der bereits gebuchten
+// Projekteinsätze (booked_hours) — bewusst der bereits vorhandene Buchungs-
+// Bedarf, keine über die Projektlaufzeit verteilte Budget-Schätzung.
+
+function CapacityDemandChart({ data, isLoading }: { data: UtilizationMonth[]; isLoading: boolean }) {
+  const { t } = useTranslation()
+  const { theme } = useTheme()
+  const isDarkish = theme === 'dark' || theme === 'hc'
+  const axisColor = isDarkish ? '#d1d5db' : '#6b7280'
+  const gridColor = isDarkish ? '#374151' : '#f0f0f0'
+  const tooltipBg = isDarkish ? '#1f2937' : '#ffffff'
+  const tooltipBorder = isDarkish ? '#4b5563' : '#e5e7eb'
+  const tooltipText = isDarkish ? '#f3f4f6' : '#111827'
+  // Dieselben Farben wie DEPT_COLORS[0]/[1] weiter oben — keine neue Palette,
+  // sondern zwei bereits im Dashboard verwendete Farbtöne semantisch
+  // wiederverwendet (Grün = Kapazität/verfügbar, Blau = Bedarf).
+  const availableColor = '#10b981'
+  const requiredColor = '#3b82f6'
+
+  if (isLoading) return (
+    <div className="card h-40 flex items-center justify-center text-gray-400 dark:text-gray-500 hc:text-gray-300 text-sm">
+      {t('common.loading')}
+    </div>
+  )
+
+  const chartData = data.map(m => ({
+    month: m.label,
+    available: Math.round(m.departments.reduce((s, d) => s + d.available_hours, 0) * 10) / 10,
+    required: Math.round(m.departments.reduce((s, d) => s + d.booked_hours, 0) * 10) / 10,
+  }))
+
+  return (
+    <div className="card">
+      <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('dashboard.capacityDemandTitle')}</h3>
+      <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-4">{t('dashboard.capacityDemandHint')}</p>
+      <ResponsiveContainer width="100%" height={280}>
+        <LineChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+          <XAxis dataKey="month" tick={{ fontSize: 12, fill: axisColor }} />
+          <YAxis
+            tick={{ fontSize: 12, fill: axisColor }}
+            tickFormatter={v => `${v}h`}
+            label={{ value: t('dashboard.hoursLabel'), angle: -90, position: 'insideLeft', offset: 10, style: { fontSize: 11, fill: axisColor } }}
+          />
+          <Tooltip
+            contentStyle={{ background: tooltipBg, border: `1px solid ${tooltipBorder}`, borderRadius: 6, fontSize: 12 }}
+            labelStyle={{ color: tooltipText, fontWeight: 600 }}
+            itemStyle={{ color: tooltipText }}
+            formatter={(value: any) => `${value}h`}
+          />
+          <Legend wrapperStyle={{ fontSize: 12, color: axisColor }} />
+          <Line
+            type="monotone" dataKey="available" name={t('dashboard.availableHoursLine')}
+            stroke={availableColor} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
+          />
+          <Line
+            type="monotone" dataKey="required" name={t('dashboard.requiredHoursLine')}
+            stroke={requiredColor} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
 function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoading: boolean }) {
   const { t } = useTranslation()
+  const [viewMode, setViewMode] = useState<'pct' | 'hours'>('pct')
   const { theme } = useTheme()
   const isDarkish = theme === 'dark' || theme === 'hc'
   const axisColor = isDarkish ? '#d1d5db' : '#6b7280'
@@ -264,10 +339,16 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
   // Abteilung eingefärbte Segmente — Segmenthöhe = Anteil dieser Abteilung an
   // den insgesamt gebuchten Stunden, angewendet auf die Gesamtauslastung.
   const chartData = data.map(m => {
+    const entry: Record<string, string | number> = { month: m.label }
+    if (viewMode === 'hours') {
+      // Std.-Ansicht: jedes Segment ist direkt die gebuchte Stundenzahl der
+      // Abteilung — keine Normierung nötig.
+      m.departments.forEach(d => { entry[d.name] = d.booked_hours })
+      return entry
+    }
     const totalAvailable = m.departments.reduce((s, d) => s + d.available_hours, 0)
     const totalBooked = m.departments.reduce((s, d) => s + d.booked_hours, 0)
     const overallPct = totalAvailable > 0 ? (totalBooked / totalAvailable) * 100 : 0
-    const entry: Record<string, string | number> = { month: m.label }
     m.departments.forEach(d => {
       const share = totalBooked > 0 ? d.booked_hours / totalBooked : 0
       entry[d.name] = Math.round(share * overallPct * 10) / 10
@@ -282,28 +363,50 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
 
   return (
     <div className="card">
-      <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-4">{t('dashboard.utilizationTitle')}</h3>
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white">{t('dashboard.utilizationTitle')}</h3>
+        <div className="flex rounded-lg border border-gray-300 dark:border-gray-600 hc:border-2 hc:border-white overflow-hidden">
+          {(['pct', 'hours'] as const).map(mode => (
+            <button
+              key={mode}
+              onClick={() => setViewMode(mode)}
+              className={`px-3 py-1 text-xs font-medium transition-colors ${
+                viewMode === mode
+                  ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black'
+                  : 'bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 hc:bg-black hc:text-white hc:hover:bg-gray-800'
+              }`}
+            >
+              {mode === 'pct' ? t('dashboard.viewModePct') : t('dashboard.viewModeHours')}
+            </button>
+          ))}
+        </div>
+      </div>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
           <XAxis dataKey="month" tick={{ fontSize: 12, fill: axisColor }} />
           <YAxis
-            domain={[0, 130]}
-            tickFormatter={v => `${v}%`}
+            domain={viewMode === 'pct' ? [0, 130] : [0, 'auto']}
+            tickFormatter={v => viewMode === 'pct' ? `${v}%` : `${v}h`}
             tick={{ fontSize: 12, fill: axisColor }}
-            label={{ value: t('dashboard.utilizationPct'), angle: -90, position: 'insideLeft', offset: 10, style: { fontSize: 11, fill: axisColor } }}
+            label={{
+              value: viewMode === 'pct' ? t('dashboard.utilizationPct') : t('dashboard.hoursLabel'),
+              angle: -90, position: 'insideLeft', offset: 10, style: { fontSize: 11, fill: axisColor },
+            }}
           />
           <Tooltip
             content={<UtilizationTooltip data={data} colorFor={colorFor}
               tooltipBg={tooltipBg} tooltipBorder={tooltipBorder} tooltipText={tooltipText} axisColor={axisColor} t={t} />}
           />
           <Legend wrapperStyle={{ fontSize: 12, color: axisColor }} />
-          <ReferenceLine
-            y={100}
-            stroke="#ef4444"
-            strokeDasharray="5 3"
-            label={{ value: t('dashboard.overbooked'), position: 'right', fill: '#ef4444', fontSize: 11 }}
-          />
+          {viewMode === 'pct' && (
+            <ReferenceLine
+              y={100}
+              stroke="#ef4444"
+              strokeDasharray="5 3"
+              label={{ value: t('dashboard.overbooked'), position: 'right', fill: '#ef4444', fontSize: 11 }}
+            />
+          )}
           {forecastBoundaryLabel && (
             <ReferenceLine
               x={forecastBoundaryLabel}
