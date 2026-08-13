@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { masterApi, backupApi, schoolHolidayApi, holidayApi } from '../api/endpoints'
-import type { SkillCategory, MachineCategory, PSPTemplate, BackupSettings, BackupFrequency, Skill, Department, Location, LoadHandlingDevice, PlanningSettings, GermanState, EmployeeCountry } from '../types'
-import { format } from 'date-fns'
+import type { SkillCategory, MachineCategory, PSPTemplate, BackupSettings, BackupFrequency, Skill, Department, Location, LoadHandlingDevice, MachineType, PlanningSettings, GermanState, EmployeeCountry } from '../types'
+import { format, parseISO } from 'date-fns'
 import { localizedName } from '../utils/localizedName'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
@@ -63,27 +63,93 @@ export default function MasterData() {
   )
 }
 
-function SkillsTab() {
-  const qc = useQueryClient()
-  const { t, i18n } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const { data: skills = [] } = useQuery({ queryKey: ['skills'], queryFn: masterApi.getSkills })
+// ─── Generic CRUD-list hook ─────────────────────────────────────────────────────
+// Bündelt das Muster, das sich bisher in jedem Stammdaten-Tab wiederholte: Liste
+// laden, Create-/Update-/Delete-Mutation (inkl. Fehler-Feedback), Formular-/
+// Editier-Sichtbarkeit. Das Feld-Layout je Tab bleibt bewusst individuell (die
+// Tabs unterscheiden sich zu stark, um auch das sinnvoll zu vereinheitlichen).
 
+function useCrudList<T extends { id: number }, TCreate, TUpdate = TCreate>(opts: {
+  queryKey: string[]
+  queryFn: () => Promise<T[]>
+  createFn: (data: TCreate) => Promise<T>
+  updateFn?: (id: number, data: TUpdate) => Promise<T>
+  deleteFn?: (id: number) => Promise<unknown>
+}) {
+  const qc = useQueryClient()
+  const { t } = useTranslation()
+  const { data: items = [], isLoading } = useQuery({ queryKey: opts.queryKey, queryFn: opts.queryFn })
+  const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; category: SkillCategory; description: string; requires_annual_training: boolean } | null>(null)
+
+  const onError = (err: any) => alert(err?.response?.data?.detail || t('common.errorSave'))
+  const invalidate = () => qc.invalidateQueries({ queryKey: opts.queryKey })
 
   const createMutation = useMutation({
-    mutationFn: masterApi.createSkill,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['skills'] }); setShowForm(false) },
+    mutationFn: opts.createFn,
+    onSuccess: () => { invalidate(); setShowForm(false) },
+    onError,
   })
   const updateMutation = useMutation({
-    mutationFn: ({ id, d }: { id: number; d: Omit<Skill, 'id'> }) => masterApi.updateSkill(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['skills'] }); setEditingId(null) },
+    mutationFn: ({ id, d }: { id: number; d: TUpdate }) =>
+      opts.updateFn ? opts.updateFn(id, d) : Promise.reject(new Error('update not supported')),
+    onSuccess: () => { invalidate(); setEditingId(null) },
+    onError,
   })
   const deleteMutation = useMutation({
-    mutationFn: masterApi.deleteSkill,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['skills'] }),
+    mutationFn: (id: number) =>
+      opts.deleteFn ? opts.deleteFn(id) : Promise.reject(new Error('delete not supported')),
+    onSuccess: invalidate,
+    onError,
   })
+
+  function remove(id: number, confirmMsg: string) {
+    if (confirm(confirmMsg)) deleteMutation.mutate(id)
+  }
+
+  return { items, isLoading, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation, deleteMutation, remove }
+}
+
+// Wiederkehrende DE/EN/ES/LT-Namensfelder — unkontrolliert (FormData) fürs
+// Anlegen-Formular, kontrolliert für die Inline-Bearbeitung einer Zeile.
+
+function LocalizedNameFormFields() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <div className="flex-1"><label className="label">{t('masterData.nameDe')}</label><input name="name" required className="input" /></div>
+      <div className="flex-1"><label className="label">{t('masterData.nameEn')}</label><input name="name_en" className="input" /></div>
+      <div className="flex-1"><label className="label">{t('masterData.nameEs')}</label><input name="name_es" className="input" /></div>
+      <div className="flex-1"><label className="label">{t('masterData.nameLt')}</label><input name="name_lt" className="input" /></div>
+    </>
+  )
+}
+
+interface LocalizedNameForm { name: string; name_en: string; name_es: string; name_lt: string }
+
+function LocalizedNameEditFields<T extends LocalizedNameForm>({ form, onChange }: { form: T; onChange: (patch: Partial<T>) => void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <input className="input text-sm flex-1" placeholder={t('masterData.nameDe')} value={form.name} onChange={e => onChange({ name: e.target.value } as Partial<T>)} />
+      <input className="input text-sm flex-1" placeholder={t('masterData.nameEn')} value={form.name_en} onChange={e => onChange({ name_en: e.target.value } as Partial<T>)} />
+      <input className="input text-sm flex-1" placeholder={t('masterData.nameEs')} value={form.name_es} onChange={e => onChange({ name_es: e.target.value } as Partial<T>)} />
+      <input className="input text-sm flex-1" placeholder={t('masterData.nameLt')} value={form.name_lt} onChange={e => onChange({ name_lt: e.target.value } as Partial<T>)} />
+    </>
+  )
+}
+
+function SkillsTab() {
+  const { t, i18n } = useTranslation()
+  const { items: skills, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation, remove } = useCrudList<Skill, Omit<Skill, 'id'>>({
+    queryKey: ['skills'],
+    queryFn: masterApi.getSkills,
+    createFn: masterApi.createSkill,
+    updateFn: masterApi.updateSkill,
+    deleteFn: masterApi.deleteSkill,
+  })
+
+  const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; category: SkillCategory; description: string; requires_annual_training: boolean } | null>(null)
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -135,22 +201,7 @@ function SkillsTab() {
       {showForm && (
         <div className="card mb-4">
           <form onSubmit={handleCreate} className="flex gap-4 items-end flex-wrap">
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameDe')}</label>
-              <input name="name" required className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameEn')}</label>
-              <input name="name_en" className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameEs')}</label>
-              <input name="name_es" className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameLt')}</label>
-              <input name="name_lt" className="input" />
-            </div>
+            <LocalizedNameFormFields />
             <div className="w-48">
               <label className="label">{t('masterData.category')}</label>
               <select name="category" required className="input">
@@ -182,30 +233,7 @@ function SkillsTab() {
               <div className="space-y-1">
                 {items.map(s => editingId === s.id ? (
                   <div key={s.id} className="flex gap-2 items-center py-1.5 border-b border-gray-100 dark:border-gray-800 hc:border-gray-700 last:border-0 flex-wrap">
-                    <input
-                      className="input text-sm flex-1"
-                      placeholder={t('masterData.nameDe')}
-                      value={editForm!.name}
-                      onChange={e => setEditForm({ ...editForm!, name: e.target.value })}
-                    />
-                    <input
-                      className="input text-sm flex-1"
-                      placeholder={t('masterData.nameEn')}
-                      value={editForm!.name_en}
-                      onChange={e => setEditForm({ ...editForm!, name_en: e.target.value })}
-                    />
-                    <input
-                      className="input text-sm flex-1"
-                      placeholder={t('masterData.nameEs')}
-                      value={editForm!.name_es}
-                      onChange={e => setEditForm({ ...editForm!, name_es: e.target.value })}
-                    />
-                    <input
-                      className="input text-sm flex-1"
-                      placeholder={t('masterData.nameLt')}
-                      value={editForm!.name_lt}
-                      onChange={e => setEditForm({ ...editForm!, name_lt: e.target.value })}
-                    />
+                    <LocalizedNameEditFields form={editForm!} onChange={patch => setEditForm({ ...editForm!, ...patch })} />
                     <select
                       className="input text-sm w-48"
                       value={editForm!.category}
@@ -244,7 +272,7 @@ function SkillsTab() {
                     <div>
                       <button className="text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline mr-2" onClick={() => startEdit(s)}>{t('common.edit')}</button>
                       <button
-                        onClick={() => { if (confirm(t('masterData.deleteConfirm', { name: s.name }))) deleteMutation.mutate(s.id) }}
+                        onClick={() => remove(s.id, t('masterData.deleteConfirm', { name: s.name }))}
                         className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs"
                       >{t('common.delete')}</button>
                     </div>
@@ -260,18 +288,12 @@ function SkillsTab() {
 }
 
 function MachineTypesTab() {
-  const qc = useQueryClient()
   const { t } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const { data: mts = [] } = useQuery({ queryKey: ['machine-types'], queryFn: masterApi.getMachineTypes })
-
-  const createMutation = useMutation({
-    mutationFn: masterApi.createMachineType,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['machine-types'] }); setShowForm(false) },
-  })
-  const deleteMutation = useMutation({
-    mutationFn: masterApi.deleteMachineType,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['machine-types'] }),
+  const { items: mts, showForm, setShowForm, createMutation, remove } = useCrudList<MachineType, Omit<MachineType, 'id'>>({
+    queryKey: ['machine-types'],
+    queryFn: masterApi.getMachineTypes,
+    createFn: masterApi.createMachineType,
+    deleteFn: masterApi.deleteMachineType,
   })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
@@ -331,7 +353,7 @@ function MachineTypesTab() {
                   {m.description && <span className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 ml-2">{m.description}</span>}
                 </div>
                 <button
-                  onClick={() => { if (confirm(t('masterData.deleteConfirm', { name: m.model_code }))) deleteMutation.mutate(m.id) }}
+                  onClick={() => remove(m.id, t('masterData.deleteConfirm', { name: m.model_code }))}
                   className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs"
                 >{t('common.delete')}</button>
               </div>
@@ -344,26 +366,16 @@ function MachineTypesTab() {
 }
 
 function LHDTab() {
-  const qc = useQueryClient()
   const { t, i18n } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const { data: lhds = [] } = useQuery({ queryKey: ['lhds'], queryFn: masterApi.getLHDs })
+  const { items: lhds, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation, remove } = useCrudList<LoadHandlingDevice, Omit<LoadHandlingDevice, 'id'>>({
+    queryKey: ['lhds'],
+    queryFn: masterApi.getLHDs,
+    createFn: masterApi.createLHD,
+    updateFn: masterApi.updateLHD,
+    deleteFn: masterApi.deleteLHD,
+  })
 
-  const [editingId, setEditingId] = useState<number | null>(null)
   const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; code: string; description: string } | null>(null)
-
-  const createMutation = useMutation({
-    mutationFn: masterApi.createLHD,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['lhds'] }); setShowForm(false) },
-  })
-  const updateMutation = useMutation({
-    mutationFn: ({ id, d }: { id: number; d: Omit<LoadHandlingDevice, 'id'> }) => masterApi.updateLHD(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['lhds'] }); setEditingId(null) },
-  })
-  const deleteMutation = useMutation({
-    mutationFn: masterApi.deleteLHD,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['lhds'] }),
-  })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -404,22 +416,7 @@ function LHDTab() {
       {showForm && (
         <div className="card mb-4">
           <form onSubmit={handleCreate} className="flex gap-4 items-end flex-wrap">
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameDe')}</label>
-              <input name="name" required className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameEn')}</label>
-              <input name="name_en" className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameEs')}</label>
-              <input name="name_es" className="input" />
-            </div>
-            <div className="flex-1">
-              <label className="label">{t('masterData.nameLt')}</label>
-              <input name="name_lt" className="input" />
-            </div>
+            <LocalizedNameFormFields />
             <div>
               <label className="label">{t('masterData.lamCode')}</label>
               <input name="code" className="input" />
@@ -432,30 +429,7 @@ function LHDTab() {
       <div className="card">
         {lhds.map(l => editingId === l.id ? (
           <div key={l.id} className="flex gap-2 items-center py-2 border-b border-gray-100 dark:border-gray-800 hc:border-gray-700 last:border-0 flex-wrap">
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameDe')}
-              value={editForm!.name}
-              onChange={e => setEditForm({ ...editForm!, name: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEn')}
-              value={editForm!.name_en}
-              onChange={e => setEditForm({ ...editForm!, name_en: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEs')}
-              value={editForm!.name_es}
-              onChange={e => setEditForm({ ...editForm!, name_es: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameLt')}
-              value={editForm!.name_lt}
-              onChange={e => setEditForm({ ...editForm!, name_lt: e.target.value })}
-            />
+            <LocalizedNameEditFields form={editForm!} onChange={patch => setEditForm({ ...editForm!, ...patch })} />
             <input
               className="input text-sm w-24 font-mono"
               value={editForm!.code}
@@ -473,7 +447,7 @@ function LHDTab() {
             <div>
               <button className="text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline mr-2" onClick={() => startEdit(l)}>{t('common.edit')}</button>
               <button
-                onClick={() => { if (confirm(t('masterData.deleteConfirm', { name: l.name }))) deleteMutation.mutate(l.id) }}
+                onClick={() => remove(l.id, t('masterData.deleteConfirm', { name: l.name }))}
                 className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs"
               >{t('common.delete')}</button>
             </div>
@@ -486,22 +460,15 @@ function LHDTab() {
 }
 
 function DepartmentsTab() {
-  const qc = useQueryClient()
   const { t, i18n } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const { data: depts = [] } = useQuery({ queryKey: ['departments'], queryFn: masterApi.getDepartments })
+  const { items: depts, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation } = useCrudList<Department, Omit<Department, 'id'>>({
+    queryKey: ['departments'],
+    queryFn: masterApi.getDepartments,
+    createFn: masterApi.createDepartment,
+    updateFn: masterApi.updateDepartment,
+  })
 
-  const [editingId, setEditingId] = useState<number | null>(null)
   const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; code: number } | null>(null)
-
-  const createMutation = useMutation({
-    mutationFn: masterApi.createDepartment,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['departments'] }); setShowForm(false) },
-  })
-  const updateMutation = useMutation({
-    mutationFn: ({ id, d }: { id: number; d: Omit<Department, 'id'> }) => masterApi.updateDepartment(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['departments'] }); setEditingId(null) },
-  })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -542,10 +509,7 @@ function DepartmentsTab() {
         <div className="card mb-4">
           <form onSubmit={handleCreate} className="flex gap-4 items-end flex-wrap">
             <div><label className="label">{t('masterData.deptCode')}</label><input name="code" type="number" className="input w-24" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameDe')}</label><input name="name" required className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameEn')}</label><input name="name_en" className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameEs')}</label><input name="name_es" className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameLt')}</label><input name="name_lt" className="input" /></div>
+            <LocalizedNameFormFields />
             <button type="submit" className="btn-primary">{t('common.save')}</button>
             <button type="button" className="btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
           </form>
@@ -560,30 +524,7 @@ function DepartmentsTab() {
               value={editForm!.code}
               onChange={e => setEditForm({ ...editForm!, code: Number(e.target.value) })}
             />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameDe')}
-              value={editForm!.name}
-              onChange={e => setEditForm({ ...editForm!, name: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEn')}
-              value={editForm!.name_en}
-              onChange={e => setEditForm({ ...editForm!, name_en: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEs')}
-              value={editForm!.name_es}
-              onChange={e => setEditForm({ ...editForm!, name_es: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameLt')}
-              value={editForm!.name_lt}
-              onChange={e => setEditForm({ ...editForm!, name_lt: e.target.value })}
-            />
+            <LocalizedNameEditFields form={editForm!} onChange={patch => setEditForm({ ...editForm!, ...patch })} />
             <button className="btn-primary text-xs py-1" onClick={() => saveEdit(d.id)}>{t('common.save')}</button>
             <button className="btn-secondary text-xs py-1" onClick={() => setEditingId(null)}>{t('common.cancel')}</button>
           </div>
@@ -600,22 +541,15 @@ function DepartmentsTab() {
 }
 
 function LocationsTab() {
-  const qc = useQueryClient()
   const { t, i18n } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const { data: locations = [] } = useQuery({ queryKey: ['locations'], queryFn: masterApi.getLocations })
+  const { items: locations, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation } = useCrudList<Location, Omit<Location, 'id'>>({
+    queryKey: ['locations'],
+    queryFn: masterApi.getLocations,
+    createFn: masterApi.createLocation,
+    updateFn: masterApi.updateLocation,
+  })
 
-  const [editingId, setEditingId] = useState<number | null>(null)
   const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; country_code: string } | null>(null)
-
-  const createMutation = useMutation({
-    mutationFn: masterApi.createLocation,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['locations'] }); setShowForm(false) },
-  })
-  const updateMutation = useMutation({
-    mutationFn: ({ id, d }: { id: number; d: Omit<Location, 'id'> }) => masterApi.updateLocation(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['locations'] }); setEditingId(null) },
-  })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -655,10 +589,7 @@ function LocationsTab() {
       {showForm && (
         <div className="card mb-4">
           <form onSubmit={handleCreate} className="flex gap-4 items-end flex-wrap">
-            <div className="flex-1"><label className="label">{t('masterData.nameDe')}</label><input name="name" required className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameEn')}</label><input name="name_en" className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameEs')}</label><input name="name_es" className="input" /></div>
-            <div className="flex-1"><label className="label">{t('masterData.nameLt')}</label><input name="name_lt" className="input" /></div>
+            <LocalizedNameFormFields />
             <div>
               <label className="label">{t('masterData.locationCountry')}</label>
               <input name="country_code" placeholder={t('masterData.locationCountryPlaceholder')} maxLength={5} className="input w-24" />
@@ -671,30 +602,7 @@ function LocationsTab() {
       <div className="card">
         {locations.map(l => editingId === l.id ? (
           <div key={l.id} className="flex gap-2 items-center py-2 border-b border-gray-100 dark:border-gray-800 hc:border-gray-700 last:border-0 flex-wrap">
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameDe')}
-              value={editForm!.name}
-              onChange={e => setEditForm({ ...editForm!, name: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEn')}
-              value={editForm!.name_en}
-              onChange={e => setEditForm({ ...editForm!, name_en: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameEs')}
-              value={editForm!.name_es}
-              onChange={e => setEditForm({ ...editForm!, name_es: e.target.value })}
-            />
-            <input
-              className="input text-sm flex-1"
-              placeholder={t('masterData.nameLt')}
-              value={editForm!.name_lt}
-              onChange={e => setEditForm({ ...editForm!, name_lt: e.target.value })}
-            />
+            <LocalizedNameEditFields form={editForm!} onChange={patch => setEditForm({ ...editForm!, ...patch })} />
             <input
               className="input text-sm w-20"
               maxLength={5}
@@ -724,26 +632,16 @@ const PSP_CATEGORY_GROUPS: Array<{ key: string; category: MachineCategory | null
 ]
 
 function PSPTemplatesTab() {
-  const qc = useQueryClient()
   const { t } = useTranslation()
-  const [showForm, setShowForm] = useState(false)
-  const [editingId, setEditingId] = useState<number | null>(null)
+  const { items: templates, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation, remove } = useCrudList<PSPTemplate, Omit<PSPTemplate, 'id'>, Partial<Omit<PSPTemplate, 'id'>>>({
+    queryKey: ['psp-templates'],
+    queryFn: masterApi.getPSPTemplates,
+    createFn: masterApi.createPSPTemplate,
+    updateFn: masterApi.updatePSPTemplate,
+    deleteFn: masterApi.deletePSPTemplate,
+  })
+
   const [rowForm, setRowForm] = useState<{ code_template: string; description: string; trade_id: string; sort_order: number } | null>(null)
-
-  const { data: templates = [] } = useQuery({ queryKey: ['psp-templates'], queryFn: masterApi.getPSPTemplates })
-
-  const createMutation = useMutation({
-    mutationFn: masterApi.createPSPTemplate,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['psp-templates'] }); setShowForm(false) },
-  })
-  const updateMutation = useMutation({
-    mutationFn: ({ id, d }: { id: number; d: Partial<Omit<PSPTemplate, 'id'>> }) => masterApi.updatePSPTemplate(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['psp-templates'] }); setEditingId(null) },
-  })
-  const deleteMutation = useMutation({
-    mutationFn: masterApi.deletePSPTemplate,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['psp-templates'] }),
-  })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -860,7 +758,7 @@ function PSPTemplatesTab() {
                     <span className="text-xs text-gray-400 dark:text-gray-500 hc:text-gray-300 w-12 text-center">{tpl.trade_id}</span>
                     <button className="text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline mr-2" onClick={() => startEdit(tpl)}>{t('common.edit')}</button>
                     <button
-                      onClick={() => { if (confirm(t('masterData.deleteConfirm', { name: tpl.code_template }))) deleteMutation.mutate(tpl.id) }}
+                      onClick={() => remove(tpl.id, t('masterData.deleteConfirm', { name: tpl.code_template }))}
                       className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs"
                     >{t('common.delete')}</button>
                   </div>
@@ -887,6 +785,7 @@ function PlanningTab() {
   const saveMutation = useMutation({
     mutationFn: (d: PlanningSettings) => masterApi.updatePlanningSettings(d),
     onSuccess: data => { setForm(data); qc.invalidateQueries({ queryKey: ['planning-settings'] }) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   if (!active) return <div className="text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</div>
@@ -968,6 +867,81 @@ function PlanningTab() {
   )
 }
 
+// ─── Shared ICS-Import-Formular (Holidays + SchoolHolidays) ────────────────────
+// Bis auf den Land/Region-Teil identisch zwischen beiden Tabs — Datei-Upload und
+// Import-Mutation bleiben je Tab (unterschiedliche API-Funktion), nur das
+// wiederkehrende Formular-Markup ist hier gebündelt.
+
+function IcsImportForm({
+  importCountry, setImportCountry, importState, setImportState, importFile, setImportFile,
+  onSubmit, pending, msg,
+}: {
+  importCountry: EmployeeCountry
+  setImportCountry: (c: EmployeeCountry) => void
+  importState: string
+  setImportState: (s: string) => void
+  importFile: File | null
+  setImportFile: (f: File | null) => void
+  onSubmit: (e: React.FormEvent) => void
+  pending: boolean
+  msg: { ok: boolean; text: string } | null
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="card mb-4">
+      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('masterData.icsImportTitle')}</h3>
+      <p className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-3">{t('masterData.icsImportHint')}</p>
+      <form onSubmit={onSubmit} className="flex gap-4 items-end flex-wrap">
+        <div>
+          <label className="label">{t('employees.country')}</label>
+          <select
+            value={importCountry}
+            onChange={e => setImportCountry(e.target.value as EmployeeCountry)}
+            required
+            className="input"
+          >
+            {EMPLOYEE_COUNTRIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label">{t('employees.germanState')}</label>
+          {importCountry === 'DE' ? (
+            <select value={importState} onChange={e => setImportState(e.target.value)} className="input">
+              <option value="">– {t('masterData.allStates')} –</option>
+              {GERMAN_STATES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          ) : (
+            <input
+              value={importState}
+              onChange={e => setImportState(e.target.value)}
+              placeholder={t('masterData.regionOptional')}
+              className="input"
+            />
+          )}
+        </div>
+        <div className="flex-1 min-w-48">
+          <label className="label">{t('masterData.icsFile')}</label>
+          <input
+            type="file"
+            accept=".ics,text/calendar"
+            onChange={e => setImportFile(e.target.files?.[0] ?? null)}
+            required
+            className="input py-1.5"
+          />
+        </div>
+        <button type="submit" className="btn-primary" disabled={pending || !importCountry || !importFile}>
+          {pending ? t('common.saving') : t('masterData.icsImportButton')}
+        </button>
+      </form>
+      {msg && (
+        <p className={`mt-2 text-sm ${msg.ok ? 'text-green-600 dark:text-green-400 hc:text-green-400' : 'text-red-600 dark:text-red-400 hc:text-red-400'}`}>
+          {msg.ok ? '✓' : '⚠'} {msg.text}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function HolidaysTab() {
   const qc = useQueryClient()
   const { t } = useTranslation()
@@ -987,10 +961,12 @@ function HolidaysTab() {
   const createMutation = useMutation({
     mutationFn: holidayApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['holidays'] }); setShowForm(false) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deleteMutation = useMutation({
     mutationFn: holidayApi.delete,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['holidays'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   const importMutation = useMutation({
     mutationFn: () => holidayApi.importIcs(importCountry, importState || undefined, importFile!),
@@ -1029,57 +1005,12 @@ function HolidaysTab() {
     <div>
       <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mb-4">{t('masterData.holidaysHint')}</p>
 
-      <div className="card mb-4">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('masterData.icsImportTitle')}</h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-3">{t('masterData.icsImportHint')}</p>
-        <form onSubmit={handleImport} className="flex gap-4 items-end flex-wrap">
-          <div>
-            <label className="label">{t('employees.country')}</label>
-            <select
-              value={importCountry}
-              onChange={e => setImportCountry(e.target.value as EmployeeCountry)}
-              required
-              className="input"
-            >
-              {EMPLOYEE_COUNTRIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label">{t('employees.germanState')}</label>
-            {importCountry === 'DE' ? (
-              <select value={importState} onChange={e => setImportState(e.target.value)} className="input">
-                <option value="">– {t('masterData.allStates')} –</option>
-                {GERMAN_STATES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            ) : (
-              <input
-                value={importState}
-                onChange={e => setImportState(e.target.value)}
-                placeholder={t('masterData.regionOptional')}
-                className="input"
-              />
-            )}
-          </div>
-          <div className="flex-1 min-w-48">
-            <label className="label">{t('masterData.icsFile')}</label>
-            <input
-              type="file"
-              accept=".ics,text/calendar"
-              onChange={e => setImportFile(e.target.files?.[0] ?? null)}
-              required
-              className="input py-1.5"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={importMutation.isPending || !importCountry || !importFile}>
-            {importMutation.isPending ? t('common.saving') : t('masterData.icsImportButton')}
-          </button>
-        </form>
-        {importMsg && (
-          <p className={`mt-2 text-sm ${importMsg.ok ? 'text-green-600 dark:text-green-400 hc:text-green-400' : 'text-red-600 dark:text-red-400 hc:text-red-400'}`}>
-            {importMsg.ok ? '✓' : '⚠'} {importMsg.text}
-          </p>
-        )}
-      </div>
+      <IcsImportForm
+        importCountry={importCountry} setImportCountry={setImportCountry}
+        importState={importState} setImportState={setImportState}
+        importFile={importFile} setImportFile={setImportFile}
+        onSubmit={handleImport} pending={importMutation.isPending} msg={importMsg}
+      />
 
       <div className="flex justify-between items-end mb-4 flex-wrap gap-3">
         <div>
@@ -1117,9 +1048,6 @@ function HolidaysTab() {
               {createMutation.isPending ? t('common.saving') : t('common.save')}
             </button>
           </form>
-          {createMutation.isError && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 hc:text-red-400">{t('common.errorSave')}</p>
-          )}
         </div>
       )}
 
@@ -1146,7 +1074,7 @@ function HolidaysTab() {
                   <td className="px-4 py-2 text-gray-800 dark:text-gray-200 hc:text-white">{h.state_code ? (GERMAN_STATES.find(s => s.value === h.state_code)?.label ?? h.state_code) : '–'}</td>
                   <td className="px-4 py-2 text-gray-800 dark:text-gray-200 hc:text-white">{h.name}</td>
                   <td className="px-4 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">
-                    {format(new Date(h.date), 'dd.MM.yyyy')}
+                    {format(parseISO(h.date), 'dd.MM.yyyy')}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
@@ -1189,10 +1117,12 @@ function SchoolHolidaysTab() {
   const createMutation = useMutation({
     mutationFn: schoolHolidayApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['school-holidays'] }); setShowForm(false) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deleteMutation = useMutation({
     mutationFn: schoolHolidayApi.delete,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['school-holidays'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
   const importMutation = useMutation({
     mutationFn: () => schoolHolidayApi.importIcs(importCountry, importState || undefined, importFile!),
@@ -1232,57 +1162,12 @@ function SchoolHolidaysTab() {
     <div>
       <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mb-4">{t('masterData.schoolHolidaysHint')}</p>
 
-      <div className="card mb-4">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('masterData.icsImportTitle')}</h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-3">{t('masterData.icsImportHint')}</p>
-        <form onSubmit={handleImport} className="flex gap-4 items-end flex-wrap">
-          <div>
-            <label className="label">{t('employees.country')}</label>
-            <select
-              value={importCountry}
-              onChange={e => setImportCountry(e.target.value as EmployeeCountry)}
-              required
-              className="input"
-            >
-              {EMPLOYEE_COUNTRIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label">{t('employees.germanState')}</label>
-            {importCountry === 'DE' ? (
-              <select value={importState} onChange={e => setImportState(e.target.value)} className="input">
-                <option value="">– {t('masterData.allStates')} –</option>
-                {GERMAN_STATES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            ) : (
-              <input
-                value={importState}
-                onChange={e => setImportState(e.target.value)}
-                placeholder={t('masterData.regionOptional')}
-                className="input"
-              />
-            )}
-          </div>
-          <div className="flex-1 min-w-48">
-            <label className="label">{t('masterData.icsFile')}</label>
-            <input
-              type="file"
-              accept=".ics,text/calendar"
-              onChange={e => setImportFile(e.target.files?.[0] ?? null)}
-              required
-              className="input py-1.5"
-            />
-          </div>
-          <button type="submit" className="btn-primary" disabled={importMutation.isPending || !importCountry || !importFile}>
-            {importMutation.isPending ? t('common.saving') : t('masterData.icsImportButton')}
-          </button>
-        </form>
-        {importMsg && (
-          <p className={`mt-2 text-sm ${importMsg.ok ? 'text-green-600 dark:text-green-400 hc:text-green-400' : 'text-red-600 dark:text-red-400 hc:text-red-400'}`}>
-            {importMsg.ok ? '✓' : '⚠'} {importMsg.text}
-          </p>
-        )}
-      </div>
+      <IcsImportForm
+        importCountry={importCountry} setImportCountry={setImportCountry}
+        importState={importState} setImportState={setImportState}
+        importFile={importFile} setImportFile={setImportFile}
+        onSubmit={handleImport} pending={importMutation.isPending} msg={importMsg}
+      />
 
       <div className="flex justify-between items-end mb-4 flex-wrap gap-3">
         <div className="flex gap-3 flex-wrap">
@@ -1333,9 +1218,6 @@ function SchoolHolidaysTab() {
               {createMutation.isPending ? t('common.saving') : t('common.save')}
             </button>
           </form>
-          {createMutation.isError && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400 hc:text-red-400">{t('common.errorSave')}</p>
-          )}
         </div>
       )}
 
@@ -1362,7 +1244,7 @@ function SchoolHolidaysTab() {
                   <td className="px-4 py-2 text-gray-800 dark:text-gray-200 hc:text-white">{h.state_code ? (GERMAN_STATES.find(s => s.value === h.state_code)?.label ?? h.state_code) : '–'}</td>
                   <td className="px-4 py-2 text-gray-800 dark:text-gray-200 hc:text-white">{h.name}</td>
                   <td className="px-4 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">
-                    {format(new Date(h.start_date), 'dd.MM.yyyy')} – {format(new Date(h.end_date), 'dd.MM.yyyy')}
+                    {format(parseISO(h.start_date), 'dd.MM.yyyy')} – {format(parseISO(h.end_date), 'dd.MM.yyyy')}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
@@ -1409,6 +1291,7 @@ function BackupTab() {
   const saveMutation = useMutation({
     mutationFn: (d: BackupSettings) => backupApi.updateSettings(d),
     onSuccess: data => { setForm(data); qc.invalidateQueries({ queryKey: ['backup-settings'] }) },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const runNowMutation = useMutation({
@@ -1418,6 +1301,7 @@ function BackupTab() {
       qc.invalidateQueries({ queryKey: ['backup-settings'] })
       qc.invalidateQueries({ queryKey: ['backup-list'] })
     },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function afterRestoreSuccess() {
@@ -1564,7 +1448,7 @@ function BackupTab() {
           <div className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 pt-2 border-t border-gray-100 dark:border-gray-800">
             {active.last_run_at ? (
               <>
-                {t('backup.lastRun')}: {format(new Date(active.last_run_at), 'dd.MM.yyyy HH:mm')}
+                {t('backup.lastRun')}: {format(parseISO(active.last_run_at), 'dd.MM.yyyy HH:mm')}
                 {' — '}
                 <span className={active.last_run_status === 'ERROR' ? 'text-red-600 dark:text-red-400 hc:text-red-400' : 'text-green-600 dark:text-green-400'}>
                   {active.last_run_status === 'ERROR' ? t('backup.statusError') : t('backup.statusOk')}
@@ -1595,7 +1479,7 @@ function BackupTab() {
                 <tr key={b.filename} className="hover:bg-gray-50 dark:hover:bg-gray-800 hc:hover:bg-gray-800">
                   <td className="px-3 py-2 font-mono text-xs text-gray-800 dark:text-gray-200 hc:text-white">{b.filename}</td>
                   <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200">{formatSize(b.size_bytes)}</td>
-                  <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">{format(new Date(b.created_at), 'dd.MM.yyyy HH:mm')}</td>
+                  <td className="px-3 py-2 text-gray-600 dark:text-gray-400 hc:text-gray-200 text-xs">{format(parseISO(b.created_at), 'dd.MM.yyyy HH:mm')}</td>
                   <td className="px-3 py-2 text-right">
                     <button
                       className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hc:text-red-400 hc:hover:text-red-300 text-xs"
