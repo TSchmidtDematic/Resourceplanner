@@ -613,7 +613,13 @@ export default function GanttChart({
                     dayWidth={dayWidth}
                     totalDays={totalDays}
                     employeeId={row.employee.id}
-                    onEdit={canManageBookingsHere ? onEditBooking : undefined}
+                    // Ansehen (Doppelklick) ist unabhängig von canManage
+                    // immer möglich — die Infos stehen ohnehin schon im
+                    // Hover-Tooltip für jede Rolle sichtbar; der Elternteil
+                    // entscheidet, ob ein echter Edit- oder ein Nur-Lese-
+                    // Handler übergeben wird. Verschieben/Resize bleibt
+                    // separat über canDrag gesperrt.
+                    onEdit={onEditBooking}
                     selected={selection.has(`b${b.id}`)}
                     isDragging={dragging?.kind === 'booking' && dragging.id === b.id}
                     onBarMouseDown={handleBarMouseDown}
@@ -888,6 +894,7 @@ const BookingBar = memo(function BookingBar({
         {hasAbsenceConflict && <span className="shrink-0" title={t('gantt.absenceConflictTitle')}>🏖</span>}
         {hasSkillConflict   && <span className="shrink-0" title={t('gantt.missingSkillTitle')}>🎓</span>}
         {hasOutsideDates    && <span className="shrink-0" title={t('gantt.outsideProjectDatesTitle')}>📆</span>}
+        {booking.completed  && <span className="shrink-0" title={t('gantt.completedTitle')}>✅</span>}
         {/* Resize handle — start */}
         {onResizeMouseDown && dayWidth >= 10 && (
           <div

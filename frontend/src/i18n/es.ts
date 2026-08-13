@@ -536,6 +536,7 @@ const es = {
     missingSkillTitle: 'Cualificación faltante/caducada',
     missingVisaTitle: 'Visado faltante/caducado',
     outsideProjectDatesTitle: 'Reserva fuera de las fechas del proyecto',
+    completedTitle: 'Notificada como completada',
     bookingTypeHard: 'Tipo: reserva fija',
     bookingTypeSoft: 'Tipo: reserva provisional',
     absencesFor: 'Ausencias — {{name}}',
@@ -635,6 +636,12 @@ const es = {
       travelBackLine: 'Viaje de vuelta el: {{date}}',
       notesLine: 'Nota: {{notes}}',
     },
+    viewTitle: 'Detalles de la reserva',
+    completedLabel: 'Estado',
+    completedYes: '✓ Completada',
+    completedNo: 'Abierta',
+    markComplete: 'Marcar como completada',
+    markIncomplete: 'Marcar como abierta',
   },
   bookingHistory: {
     title: 'Historial de cambios',
@@ -660,6 +667,7 @@ const es = {
       hours_per_day: 'Horas/día',
       total_hours: 'Horas totales',
       notes: 'Notas',
+      completed: 'Completada',
     },
   },
   reports: {

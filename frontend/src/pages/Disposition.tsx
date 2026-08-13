@@ -9,6 +9,7 @@ import BookingModal from '../components/gantt/BookingModal'
 import AbsenceModal from '../components/gantt/AbsenceModal'
 import ConflictsModal from '../components/gantt/ConflictsModal'
 import AvailabilitySearchModal from '../components/gantt/AvailabilitySearchModal'
+import BookingViewModal from '../components/gantt/BookingViewModal'
 import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { GanttBooking, Absence } from '../types'
@@ -36,6 +37,7 @@ export default function Disposition() {
     if (user?.role === 'RESOURCE') return kind === 'absence' && employeeId === user.id
     return true
   }
+  const isResource = user?.role === 'RESOURCE'
 
   const [zoom, setZoom] = useState<ZoomLevel>('week')
   const [dayWidth, setDayWidth] = useState(24)
@@ -64,6 +66,8 @@ export default function Disposition() {
   const [ganttSelection, setGanttSelection] = useState<GanttSelection | null>(null)
   const [conflictsModalOpen, setConflictsModalOpen] = useState(false)
   const [availabilityModalOpen, setAvailabilityModalOpen] = useState(false)
+  const [viewBooking, setViewBooking] = useState<GanttBooking | null>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
 
   // Mehrfachauswahl von Buchungen/Abwesenheiten (Strg/Cmd+Klick im Gantt-Chart)
   // für die Sammelverschiebung — Keys im Format "b{id}"/"a{id}".
@@ -167,6 +171,11 @@ export default function Disposition() {
   }
 
   function handleEditBooking(booking: GanttBooking) {
+    if (isResource) {
+      setViewBooking(booking)
+      setViewModalOpen(true)
+      return
+    }
     setEditBooking(booking)
     setDefaultEmployeeId(undefined)
     setDefaultStartDate(undefined)
@@ -643,6 +652,12 @@ export default function Disposition() {
         departmentIds={departmentIds}
         initialRange={ganttSelection ? { start: ganttSelection.startDate, end: ganttSelection.endDate } : undefined}
         onSelectEmployee={handleSelectAvailableEmployee}
+      />
+      <BookingViewModal
+        isOpen={viewModalOpen}
+        onClose={() => setViewModalOpen(false)}
+        booking={viewBooking}
+        currentUserId={user?.id}
       />
     </div>
   )

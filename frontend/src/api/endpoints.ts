@@ -134,10 +134,12 @@ export const bookingApi = {
   list: (params?: { project_id?: number; employee_id?: number; start?: string; end?: string }) =>
     api.get<Booking[]>('/bookings/', { params }).then(r => r.data),
   get: (id: number) => api.get<Booking>(`/bookings/${id}`).then(r => r.data),
-  create: (d: Omit<Booking, 'id' | 'created_at' | 'employee'>) =>
+  create: (d: Omit<Booking, 'id' | 'created_at' | 'employee' | 'completed'>) =>
     api.post<Booking>('/bookings/', d).then(r => r.data),
   update: (id: number, d: Partial<Omit<Booking, 'id' | 'created_at' | 'employee'>>) =>
     api.put<Booking>(`/bookings/${id}`, d).then(r => r.data),
+  setCompleted: (id: number, completed: boolean) =>
+    api.post<Booking>(`/bookings/${id}/complete`, { completed }).then(r => r.data),
   delete: (id: number) => api.delete(`/bookings/${id}`),
   validateClashes: (params: {
     employee_id: number

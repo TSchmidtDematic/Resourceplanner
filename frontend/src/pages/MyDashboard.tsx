@@ -7,6 +7,8 @@ import { dashboardApi, ganttApi } from '../api/endpoints'
 import { useAuth } from '../contexts/AuthContext'
 import { ProjectStatusBadge } from '../components/shared/StatusBadge'
 import GanttChart from '../components/gantt/GanttChart'
+import BookingViewModal from '../components/gantt/BookingViewModal'
+import type { GanttBooking } from '../types'
 
 const VIEW_MONTHS = 3
 
@@ -20,6 +22,8 @@ export default function MyDashboard() {
   })
 
   const [centerDate, setCenterDate] = useState(new Date())
+  const [viewBooking, setViewBooking] = useState<GanttBooking | null>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
   const viewStart = startOfMonth(centerDate)
   const viewEnd = endOfMonth(addMonths(centerDate, VIEW_MONTHS - 1))
 
@@ -146,12 +150,19 @@ export default function MyDashboard() {
             viewEnd={viewEnd}
             dayWidth={14}
             holidays={ganttData?.holidays ?? []}
-            onEditBooking={() => {}}
+            onEditBooking={booking => { setViewBooking(booking); setViewModalOpen(true) }}
             onManageAbsences={() => {}}
             canManage={() => false}
           />
         )}
       </div>
+
+      <BookingViewModal
+        isOpen={viewModalOpen}
+        onClose={() => setViewModalOpen(false)}
+        booking={viewBooking}
+        currentUserId={user?.id}
+      />
     </div>
   )
 }

@@ -536,6 +536,7 @@ const lt = {
     missingSkillTitle: 'Trūksta arba baigėsi kvalifikacija',
     missingVisaTitle: 'Trūksta arba baigėsi viza',
     outsideProjectDatesTitle: 'Rezervacija ne projekto laikotarpiu',
+    completedTitle: 'Pažymėta kaip baigta',
     bookingTypeHard: 'Tipas: fiksuota rezervacija',
     bookingTypeSoft: 'Tipas: preliminari rezervacija',
     absencesFor: 'Nebuvimai — {{name}}',
@@ -635,6 +636,12 @@ const lt = {
       travelBackLine: 'Grįžimas: {{date}}',
       notesLine: 'Pastaba: {{notes}}',
     },
+    viewTitle: 'Rezervacijos informacija',
+    completedLabel: 'Būsena',
+    completedYes: '✓ Baigta',
+    completedNo: 'Atvira',
+    markComplete: 'Pažymėti kaip baigtą',
+    markIncomplete: 'Pažymėti kaip atvirą',
   },
   bookingHistory: {
     title: 'Pakeitimų istorija',
@@ -660,6 +667,7 @@ const lt = {
       hours_per_day: 'Val./dieną',
       total_hours: 'Iš viso valandų',
       notes: 'Pastabos',
+      completed: 'Baigta',
     },
   },
   reports: {

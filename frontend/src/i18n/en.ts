@@ -536,6 +536,7 @@ const en = {
     missingSkillTitle: 'Qualification missing/expired',
     missingVisaTitle: 'Visa missing/expired',
     outsideProjectDatesTitle: 'Booking outside project dates',
+    completedTitle: 'Reported as completed',
     bookingTypeHard: 'Type: Hard Booking',
     bookingTypeSoft: 'Type: Soft Booking',
     absencesFor: 'Absences — {{name}}',
@@ -635,6 +636,12 @@ const en = {
       travelBackLine: 'Return travel on: {{date}}',
       notesLine: 'Note: {{notes}}',
     },
+    viewTitle: 'Booking Details',
+    completedLabel: 'Status',
+    completedYes: '✓ Completed',
+    completedNo: 'Open',
+    markComplete: 'Mark as Completed',
+    markIncomplete: 'Mark as Open',
   },
   bookingHistory: {
     title: 'Change history',
@@ -660,6 +667,7 @@ const en = {
       hours_per_day: 'Hours/day',
       total_hours: 'Total hours',
       notes: 'Notes',
+      completed: 'Completed',
     },
   },
   reports: {

@@ -191,6 +191,7 @@ export interface Booking {
   hours_per_day: number
   total_hours?: number
   notes?: string
+  completed: boolean
   created_at: string
   employee?: EmployeeList
 }

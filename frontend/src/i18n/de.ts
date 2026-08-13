@@ -536,6 +536,7 @@ const de = {
     missingSkillTitle: 'Qualifikation fehlt/abgelaufen',
     missingVisaTitle: 'Visum fehlt/abgelaufen',
     outsideProjectDatesTitle: 'Buchung außerhalb Projektzeitraum',
+    completedTitle: 'Als abgeschlossen gemeldet',
     bookingTypeHard: 'Typ: Hard-Booking',
     bookingTypeSoft: 'Typ: Soft-Booking',
     absencesFor: 'Abwesenheiten — {{name}}',
@@ -635,6 +636,12 @@ const de = {
       travelBackLine: 'Rückreise am: {{date}}',
       notesLine: 'Notiz: {{notes}}',
     },
+    viewTitle: 'Buchungsdetails',
+    completedLabel: 'Status',
+    completedYes: '✓ Abgeschlossen',
+    completedNo: 'Offen',
+    markComplete: 'Als abgeschlossen melden',
+    markIncomplete: 'Als offen markieren',
   },
   bookingHistory: {
     title: 'Änderungshistorie',
@@ -660,6 +667,7 @@ const de = {
       hours_per_day: 'Stunden/Tag',
       total_hours: 'Gesamtstunden',
       notes: 'Notizen',
+      completed: 'Abgeschlossen',
     },
   },
   reports: {
