@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  ComposedChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ComposedChart, Bar, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   Legend, ReferenceLine, ResponsiveContainer,
 } from 'recharts'
 import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
@@ -284,7 +284,7 @@ function CapacityDemandChart({ data, isLoading }: { data: UtilizationMonth[]; is
       <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 hc:text-white mb-1">{t('dashboard.capacityDemandTitle')}</h3>
       <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-300 mb-4">{t('dashboard.capacityDemandHint')}</p>
       <ResponsiveContainer width="100%" height={280}>
-        <LineChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
+        <ComposedChart data={chartData} margin={{ top: 5, right: 24, left: 0, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
           <XAxis dataKey="month" tick={{ fontSize: 12, fill: axisColor }} />
           <YAxis
@@ -299,15 +299,17 @@ function CapacityDemandChart({ data, isLoading }: { data: UtilizationMonth[]; is
             formatter={(value: any) => `${value}h`}
           />
           <Legend wrapperStyle={{ fontSize: 12, color: axisColor }} />
-          <Line
+          <Area
             type="monotone" dataKey="available" name={t('dashboard.availableHoursLine')}
-            stroke={availableColor} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
+            stroke={availableColor} fill={availableColor} fillOpacity={0.18}
+            strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
           />
-          <Line
+          <Area
             type="monotone" dataKey="required" name={t('dashboard.requiredHoursLine')}
-            stroke={requiredColor} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
+            stroke={requiredColor} fill={requiredColor} fillOpacity={0.18}
+            strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }}
           />
-        </LineChart>
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   )
