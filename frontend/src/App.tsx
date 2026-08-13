@@ -1,0 +1,84 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { ThemeProvider } from './contexts/ThemeContext'
+import Layout from './components/layout/Layout'
+import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
+import MyDashboard from './pages/MyDashboard'
+import Employees from './pages/Employees'
+import EmployeeDetail from './pages/EmployeeDetail'
+import Projects from './pages/Projects'
+import ProjectDetail from './pages/ProjectDetail'
+import EquipmentPage from './pages/Equipment'
+import MasterData from './pages/MasterData'
+import Disposition from './pages/Disposition'
+import VacationPlanner from './pages/VacationPlanner'
+import Reports from './pages/Reports'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+})
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-100 dark:bg-gray-950 hc:bg-black flex items-center justify-center">
+        <span className="text-gray-400 dark:text-gray-500 hc:text-white text-sm">Lädt...</span>
+      </div>
+    )
+  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />
+  return <>{children}</>
+}
+
+function HomeRoute() {
+  const { user } = useAuth()
+  return user?.role === 'RESOURCE' ? <MyDashboard /> : <Dashboard />
+}
+
+function AppRoutes() {
+  const { isAuthenticated } = useAuth()
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={isAuthenticated ? <Navigate to="/" replace /> : <Login />}
+      />
+      <Route
+        element={
+          <RequireAuth>
+            <Layout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<HomeRoute />} />
+        <Route path="employees" element={<Employees />} />
+        <Route path="employees/:id" element={<EmployeeDetail />} />
+        <Route path="projects" element={<Projects />} />
+        <Route path="projects/:id" element={<ProjectDetail />} />
+        <Route path="equipment" element={<EquipmentPage />} />
+        <Route path="master" element={<MasterData />} />
+        <Route path="disposition" element={<Disposition />} />
+        <Route path="vacation-planner" element={<VacationPlanner />} />
+        <Route path="reports" element={<Reports />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
+  )
+}

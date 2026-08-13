@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.db
+*.db-journal
+.env
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
