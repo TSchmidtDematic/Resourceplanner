@@ -671,6 +671,7 @@ export default function GanttChart({
       <div className="flex items-center gap-4 px-4 py-2 border-t border-gray-200 dark:border-gray-700 hc:border-white bg-gray-50 dark:bg-gray-800 hc:bg-black text-xs text-gray-600 dark:text-gray-300 hc:text-gray-200 flex-wrap">
         <LegendItem color="bg-green-300 border-green-500 dark:bg-green-800 dark:border-green-500 hc:bg-black hc:border-2 hc:border-green-400" label={t('gantt.legendHard')} />
         <LegendItem color="bg-yellow-200 border-yellow-400 dark:bg-yellow-900 dark:border-yellow-500 hc:bg-black hc:border-2 hc:border-yellow-400" label={t('gantt.legendSoft')} />
+        <LegendItem color="bg-teal-200 border-teal-500 dark:bg-teal-800 dark:border-teal-500 hc:bg-black hc:border-2 hc:border-teal-400" label={t('gantt.legendCompleted')} />
         <div className="flex items-center gap-1.5">
           <span className="text-sm leading-none">✈</span>
           <span>{t('gantt.legendTravel')}</span>
@@ -806,6 +807,13 @@ function AbsenceDragGhost({
 // ─── Booking Bar ──────────────────────────────────────────────────────────────
 
 function bookingBarColorClasses(booking: GanttBooking): string {
+  // Als abgeschlossen gemeldete Einsätze bekommen unabhängig vom Buchungstyp
+  // eine eigene Farbe (Teal) — im gesamten Gantt-Chart sonst nirgends
+  // verwendet, damit sie sich weder mit Hard-Booking (Grün), Soft-Booking
+  // (Gelb) noch mit einer der Abwesenheits-/Konflikt-Farben verwechseln lässt.
+  if (booking.completed) {
+    return 'bg-teal-200 border-teal-500 text-teal-900 dark:bg-teal-900/60 dark:border-teal-500 dark:text-teal-200 hc:bg-black hc:border-2 hc:border-teal-400 hc:text-teal-300'
+  }
   return booking.booking_type === 'HARD'
     ? 'bg-green-200 border-green-500 text-green-900 dark:bg-green-900/60 dark:border-green-500 dark:text-green-200 hc:bg-black hc:border-2 hc:border-green-400 hc:text-green-300'
     : 'bg-yellow-100 border-yellow-400 text-yellow-900 dark:bg-yellow-900/50 dark:border-yellow-500 dark:text-yellow-200 hc:bg-black hc:border-2 hc:border-yellow-400 hc:text-yellow-300'

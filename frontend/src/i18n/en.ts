@@ -520,6 +520,7 @@ const en = {
     manageAbsences: 'Manage Absences',
     legendHard: 'Hard Booking',
     legendSoft: 'Soft Booking',
+    legendCompleted: 'Completed',
     legendTravel: 'Travel',
     legendHoursExceeded: '🔴 Daily Hours Exceeded',
     legendSkillVisa: '🎓 Missing Qualification',

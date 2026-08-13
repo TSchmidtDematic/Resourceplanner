@@ -520,6 +520,7 @@ const lt = {
     manageAbsences: 'Tvarkyti nebuvimus',
     legendHard: 'Fiksuota rezervacija',
     legendSoft: 'Preliminari rezervacija',
+    legendCompleted: 'Baigta',
     legendTravel: 'Kelionė',
     legendHoursExceeded: '🔴 Viršytos dienos valandos',
     legendSkillVisa: '🎓 Trūksta kvalifikacijos',

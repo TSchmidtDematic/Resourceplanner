@@ -520,6 +520,7 @@ const de = {
     manageAbsences: 'Abwesenheiten verwalten',
     legendHard: 'Hard-Booking',
     legendSoft: 'Soft-Booking',
+    legendCompleted: 'Abgeschlossen',
     legendTravel: 'Reisezeit',
     legendHoursExceeded: '🔴 Tagesstunden überschritten',
     legendSkillVisa: '🎓 Fehlende Qualifikation',

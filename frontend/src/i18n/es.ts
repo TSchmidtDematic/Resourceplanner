@@ -520,6 +520,7 @@ const es = {
     manageAbsences: 'Gestionar ausencias',
     legendHard: 'Reserva fija',
     legendSoft: 'Reserva provisional',
+    legendCompleted: 'Completada',
     legendTravel: 'Viaje',
     legendHoursExceeded: '🔴 Horas diarias superadas',
     legendSkillVisa: '🎓 Cualificación faltante',
