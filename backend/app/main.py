@@ -76,6 +76,9 @@ _add_column("employees", "annual_vacation_days FLOAT DEFAULT 30.0")
 # Explizites Überstunden-Flag je Buchung
 _add_column("bookings", "overtime_planned BOOLEAN DEFAULT 0")
 
+# Selbstmeldung des zugewiesenen Mitarbeiters, dass sein Einsatz erledigt ist
+_add_column("bookings", "completed BOOLEAN DEFAULT 0")
+
 # Fester Stunden-Deckel für Tage mit explizit geplanten Überstunden
 _add_column("planning_settings", "max_daily_hours_overtime FLOAT DEFAULT 10.0")
 

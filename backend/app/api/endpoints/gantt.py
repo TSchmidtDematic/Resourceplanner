@@ -66,6 +66,7 @@ class GanttBooking(BaseModel):
     hours_per_day: float
     total_hours: Optional[float] = None
     notes: Optional[str] = None
+    completed: bool = False
     has_conflict: bool = False
     conflict_booking_ids: List[int] = []
     clash_reasons: List[ClashDetail] = []
@@ -539,6 +540,7 @@ def get_gantt(
                 hours_per_day=b.hours_per_day,
                 total_hours=b.total_hours,
                 notes=b.notes,
+                completed=b.completed,
                 has_conflict=len(clash_reasons) > 0,
                 conflict_booking_ids=overload_info[b.id]["other_ids"],
                 clash_reasons=clash_reasons,

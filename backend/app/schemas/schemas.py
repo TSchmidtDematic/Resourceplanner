@@ -366,10 +366,12 @@ class BookingUpdate(BaseModel):
     hours_per_day: Optional[float] = None
     total_hours: Optional[float] = None
     notes: Optional[str] = None
+    completed: Optional[bool] = None
 
 class BookingRead(BookingBase):
     id: int
     created_at: datetime
+    completed: bool = False
     employee: Optional[EmployeeListRead] = None
     model_config = {"from_attributes": True}
 

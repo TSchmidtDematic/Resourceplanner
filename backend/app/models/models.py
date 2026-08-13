@@ -419,6 +419,11 @@ class Booking(Base):
     notes = Column(Text)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    # Vom zugewiesenen Mitarbeiter selbst meldbar (Self-Service, siehe
+    # POST /bookings/{id}/complete) — rein informativ für Planer, steuert
+    # keine Berechtigungen oder Auslastungsberechnung.
+    completed = Column(Boolean, default=False, nullable=False)
+
     project = relationship("Project", back_populates="bookings")
     employee = relationship("Employee", back_populates="bookings")
     psp_element = relationship("PSPElement", back_populates="bookings")

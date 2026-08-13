@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.database import get_db
 from app.models.models import (
     Absence, Booking, Project, Employee, EmployeeSkill, Visa,
-    MachineType, MachineTypeSkill, BookingType, WorkLocation,
+    MachineType, MachineTypeSkill, BookingType, WorkLocation, UserRole,
     BookingHistory, BookingHistoryAction,
 )
 from app.schemas.schemas import BookingCreate, BookingRead, BookingUpdate, BookingHistoryRead
-from app.core.deps import require_planner
+from app.core.deps import require_planner, get_current_user
 from app.core.planning_settings import get_or_create_planning_settings
 from app.api.endpoints.gantt import ClashDetail, compute_clashes_for_booking, _detect_daily_overload
 
@@ -242,6 +242,33 @@ def update_booking(booking_id: int, data: BookingUpdate, current_user: Employee 
         setattr(booking, k, v)
     if changes:
         _record_history(db, booking, BookingHistoryAction.UPDATED, current_user, changes)
+    db.commit()
+    return _load_full(booking_id, db)
+
+
+class BookingCompleteUpdate(BaseModel):
+    completed: bool
+
+
+@router.post("/{booking_id}/complete", response_model=BookingRead)
+def set_booking_completed(
+    booking_id: int, data: BookingCompleteUpdate,
+    current_user: Employee = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """Self-Service: der zugewiesene Mitarbeiter meldet seinen Einsatz als
+    (nicht mehr) abgeschlossen. Bewusst ein eigener, schmaler Endpoint statt
+    RESOURCE Zugriff auf den allgemeinen PUT zu geben — damit kann nur genau
+    dieses eine Feld geändert werden, nicht z.B. Zeitraum oder Projekt."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(404, "Buchung nicht gefunden")
+    if current_user.role == UserRole.RESOURCE and booking.employee_id != current_user.id:
+        raise HTTPException(403, "Nur die eigene Buchung kann als abgeschlossen gemeldet werden.")
+    if booking.completed != data.completed:
+        _record_history(db, booking, BookingHistoryAction.UPDATED, current_user, [
+            {"field": "completed", "old": booking.completed, "new": data.completed},
+        ])
+        booking.completed = data.completed
     db.commit()
     return _load_full(booking_id, db)
 
