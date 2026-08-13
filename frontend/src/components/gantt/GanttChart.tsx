@@ -226,7 +226,7 @@ export default function GanttChart({
     setSelEndDay(day)
   }
 
-  function handleRowMouseUp(e: React.MouseEvent<HTMLDivElement>, rowEmployeeId: number) {
+  function handleRowMouseUp(_e: React.MouseEvent<HTMLDivElement>, rowEmployeeId: number) {
     // resize release
     if (resizing !== null) {
       if (resizeHasMoved.current && resizeDeltaDays !== 0 && resizeEdge) {

@@ -12,7 +12,9 @@ const THEME_OPTIONS: { value: Theme; icon: string; labelKey: string }[] = [
   { value: 'hc',    icon: '◐', labelKey: 'nav.themeHighContrast' },
 ]
 
-const ALL_NAV = [
+// Auch von App.tsx verwendet (RequireRole), damit Navigation und Routen-Zugriff
+// nicht auseinanderlaufen können.
+export const ALL_NAV = [
   { to: '/',                key: 'dashboard',       icon: '📊', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
   { to: '/disposition',     key: 'disposition',     icon: '📅', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
   { to: '/vacation-planner',key: 'vacationPlanner', icon: '🏖️', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },

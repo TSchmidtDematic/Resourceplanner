@@ -5,6 +5,10 @@ from jose import JWTError, jwt
 
 from app.core.config import settings
 
+# Name des httpOnly-Cookies, in dem das JWT liegt (statt im localStorage, siehe
+# auth.py/deps.py) — schützt den Token vor Auslesen durch injizierten JS-Code (XSS).
+ACCESS_TOKEN_COOKIE = "access_token"
+
 
 def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode(), hashed.encode())

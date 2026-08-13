@@ -18,7 +18,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -27,18 +27,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  // Restore session on mount
+  // Session-Cookie ist httpOnly (nicht per JS lesbar) — Login-Status wird
+  // deshalb bei jedem App-Start frisch vom Server abgefragt statt aus einem
+  // lokalen Cache übernommen. Das verhindert auch, dass eine im Browser
+  // zwischengespeicherte Rolle nach einer Server-seitigen Änderung veraltet
+  // bleibt.
   useEffect(() => {
-    const token = localStorage.getItem('auth_token')
-    const saved = localStorage.getItem('auth_user')
-    if (token && saved) {
-      try {
-        setUser(JSON.parse(saved))
-      } catch {
-        localStorage.removeItem('auth_user')
-      }
-    }
-    setIsLoading(false)
+    api.get<AuthUser>('/auth/me')
+      .then(({ data }) => setUser(data))
+      .catch(() => setUser(null))
+      .finally(() => setIsLoading(false))
   }, [])
 
   async function login(email: string, password: string) {
@@ -46,23 +44,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     form.append('username', email)
     form.append('password', password)
 
-    const { data: tokenData } = await api.post<{ access_token: string; token_type: string }>(
-      '/auth/login',
-      form,
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
-    )
-
-    localStorage.setItem('auth_token', tokenData.access_token)
+    await api.post('/auth/login', form, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    })
 
     const { data: me } = await api.get<AuthUser>('/auth/me')
-    localStorage.setItem('auth_user', JSON.stringify(me))
     setUser(me)
   }
 
-  function logout() {
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('auth_user')
-    setUser(null)
+  async function logout() {
+    try {
+      await api.post('/auth/logout')
+    } finally {
+      setUser(null)
+    }
   }
 
   return (

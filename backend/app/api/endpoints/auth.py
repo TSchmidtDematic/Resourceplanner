@@ -1,13 +1,14 @@
 from datetime import datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.database import get_db
 from app.models.models import Employee, UserRole, GermanState, EmployeeCountry
-from app.core.security import verify_password, hash_password, create_access_token
+from app.core.security import verify_password, hash_password, create_access_token, ACCESS_TOKEN_COOKIE
 from app.core.deps import get_current_user, require_admin
 
 router = APIRouter()
@@ -17,9 +18,8 @@ router = APIRouter()
 ONLINE_THRESHOLD = timedelta(minutes=2)
 
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str
+class LoginResult(BaseModel):
+    status: str = "ok"
 
 
 class UserMe(BaseModel):
@@ -66,8 +66,9 @@ def _validate_password_strength(password: str) -> None:
         )
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=LoginResult)
 def login(
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -76,16 +77,32 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Ungültige E-Mail oder Passwort.",
-            headers={"WWW-Authenticate": "Bearer"},
         )
     if not verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Ungültige E-Mail oder Passwort.",
-            headers={"WWW-Authenticate": "Bearer"},
         )
     token = create_access_token({"sub": str(user.id), "role": user.role})
-    return Token(access_token=token, token_type="bearer")
+    # httpOnly-Cookie statt Token im Response-Body: JS (und damit ein XSS-
+    # Payload) kann das Token so nicht auslesen. SameSite=lax reicht als
+    # CSRF-Schutz, weil Frontend/Backend dieselbe Origin (Hostname) nutzen,
+    # nur auf unterschiedlichen Ports (siehe client.ts/DEPLOYMENT.md).
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=False,  # App läuft laut Lastenheft bewusst nur über HTTP im LAN
+        max_age=settings.access_token_expire_minutes * 60,
+        path="/",
+    )
+    return LoginResult()
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response):
+    response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/")
 
 
 @router.get("/me", response_model=UserMe)

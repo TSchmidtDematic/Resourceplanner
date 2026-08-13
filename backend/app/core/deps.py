@@ -1,18 +1,15 @@
 from datetime import datetime, timedelta
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from typing import Optional
+from fastapi import Cookie, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.models import Employee, UserRole
-from app.core.security import decode_token
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+from app.core.security import decode_token, ACCESS_TOKEN_COOKIE
 
 _CRED_EXC = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Nicht authentifiziert. Bitte anmelden.",
-    headers={"WWW-Authenticate": "Bearer"},
 )
 
 # Wie oft last_seen_at höchstens neu geschrieben wird — verhindert einen DB-Write
@@ -22,10 +19,12 @@ _LAST_SEEN_UPDATE_INTERVAL = timedelta(seconds=30)
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    access_token: Optional[str] = Cookie(default=None, alias=ACCESS_TOKEN_COOKIE),
     db: Session = Depends(get_db),
 ) -> Employee:
-    payload = decode_token(token)
+    if not access_token:
+        raise _CRED_EXC
+    payload = decode_token(access_token)
     if not payload:
         raise _CRED_EXC
     user_id = payload.get("sub")

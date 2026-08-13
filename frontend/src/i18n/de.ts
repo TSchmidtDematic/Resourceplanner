@@ -568,7 +568,6 @@ const de = {
     save: 'Speichern',
     saving: 'Speichert...',
     create: 'Buchung anlegen',
-    hoursPerDay: 'Stunden / Tag',
     totalHours: 'Gesamtstunden',
     workingDays: '{{count}} AT',
     computeEndDate: 'Enddatum berechnen',

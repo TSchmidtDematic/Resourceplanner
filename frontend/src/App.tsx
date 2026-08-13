@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import Layout from './components/layout/Layout'
+import { ALL_NAV } from './components/layout/Sidebar'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import MyDashboard from './pages/MyDashboard'
@@ -38,6 +39,21 @@ function HomeRoute() {
   return user?.role === 'RESOURCE' ? <MyDashboard /> : <Dashboard />
 }
 
+// Route-Pfad -> erlaubte Rollen, aus derselben Liste wie die Sidebar-Navigation
+// abgeleitet, damit ein Wechsel dort nicht vergessen werden kann.
+const ROUTE_ROLES: Record<string, readonly string[]> = Object.fromEntries(
+  ALL_NAV.map(item => [item.to, item.roles])
+)
+
+function RequireRole({ path, children }: { path: string; children: React.ReactNode }) {
+  const { user } = useAuth()
+  const roles = ROUTE_ROLES[path]
+  if (user && roles && !roles.includes(user.role)) {
+    return <Navigate to="/" replace />
+  }
+  return <>{children}</>
+}
+
 function AppRoutes() {
   const { isAuthenticated } = useAuth()
 
@@ -55,15 +71,15 @@ function AppRoutes() {
         }
       >
         <Route index element={<HomeRoute />} />
-        <Route path="employees" element={<Employees />} />
+        <Route path="employees" element={<RequireRole path="/employees"><Employees /></RequireRole>} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
         <Route path="projects" element={<Projects />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
         <Route path="equipment" element={<EquipmentPage />} />
-        <Route path="master" element={<MasterData />} />
+        <Route path="master" element={<RequireRole path="/master"><MasterData /></RequireRole>} />
         <Route path="disposition" element={<Disposition />} />
         <Route path="vacation-planner" element={<VacationPlanner />} />
-        <Route path="reports" element={<Reports />} />
+        <Route path="reports" element={<RequireRole path="/reports"><Reports /></RequireRole>} />
       </Route>
     </Routes>
   )

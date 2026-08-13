@@ -568,7 +568,6 @@ const en = {
     save: 'Save',
     saving: 'Saving...',
     create: 'Create Booking',
-    hoursPerDay: 'Hours / Day',
     totalHours: 'Total Hours',
     workingDays: '{{count}} WD',
     computeEndDate: 'Compute End Date',

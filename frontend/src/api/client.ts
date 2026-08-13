@@ -7,24 +7,17 @@ import axios from 'axios'
 const api = axios.create({
   baseURL: `http://${window.location.hostname}:8000/api`,
   headers: { 'Content-Type': 'application/json' },
+  // Login-Token liegt in einem httpOnly-Cookie (nicht in JS lesbar) — muss
+  // bei jedem Request explizit mitgeschickt werden, da Backend/Frontend auf
+  // unterschiedlichen Ports laufen.
+  withCredentials: true,
 })
 
-// Attach JWT to every request
-api.interceptors.request.use(config => {
-  const token = localStorage.getItem('auth_token')
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
-})
-
-// Redirect to login on 401
+// Redirect to login on 401 (session cookie fehlt/abgelaufen)
 api.interceptors.response.use(
   res => res,
   err => {
-    if (err.response?.status === 401) {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('auth_user')
+    if (err.response?.status === 401 && window.location.pathname !== '/login') {
       window.location.href = '/login'
     }
     return Promise.reject(err)
