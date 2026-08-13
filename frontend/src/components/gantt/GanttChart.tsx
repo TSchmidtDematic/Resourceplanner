@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState, useEffect, useMemo, useCallback, memo } from 'react'
 import {
   addDays, differenceInDays, format, endOfMonth,
   eachMonthOfInterval, isWeekend, isSameDay, parseISO, getISOWeek,
@@ -113,24 +113,37 @@ export default function GanttChart({
 
   const totalDays = differenceInDays(viewEnd, viewStart) + 1
   const totalWidth = totalDays * dayWidth
-  const months = eachMonthOfInterval({ start: viewStart, end: viewEnd })
+  // Reine Layout-/Nachschlage-Berechnungen, die nur von rows/holidays/viewStart/
+  // viewEnd abhängen — per useMemo gecacht, damit sie nicht bei jedem Drag-/
+  // Resize-/Selection-Zwischenschritt (State-Updates bei jeder Mausbewegung)
+  // neu berechnet werden.
+  const months = useMemo(
+    () => eachMonthOfInterval({ start: viewStart, end: viewEnd }),
+    [viewStart, viewEnd]
+  )
 
-  const holidaySet = new Set(holidays.map(h => h.date))
-  const holidayNames: Record<string, string> = {}
-  holidays.forEach(h => { holidayNames[h.date] = h.name })
+  const holidaySet = useMemo(() => new Set(holidays.map(h => h.date)), [holidays])
+  const holidayNames = useMemo(() => {
+    const names: Record<string, string> = {}
+    holidays.forEach(h => { names[h.date] = h.name })
+    return names
+  }, [holidays])
 
   // Pro Zeile einmalig berechnet, damit linkes Panel und Timeline exakt dieselbe
   // Zeilenhöhe verwenden (zwei getrennte .map()-Durchläufe über dieselben `rows`).
-  const rowLayouts = new Map<number, { lanes: Map<string, number>; laneCount: number; height: number }>()
-  for (const row of rows) {
-    const combined: LaneItem[] = [
-      ...row.bookings.map(b => ({ key: `b${b.id}`, start_date: b.start_date, end_date: b.end_date })),
-      ...row.absences.map(a => ({ key: `a${a.id}`, start_date: a.start_date, end_date: a.end_date })),
-    ]
-    const lanes = assignLanes(combined)
-    const laneCount = lanes.size === 0 ? 0 : Math.max(...lanes.values()) + 1
-    rowLayouts.set(row.employee.id, { lanes, laneCount, height: rowHeightForLaneCount(laneCount) })
-  }
+  const rowLayouts = useMemo(() => {
+    const layouts = new Map<number, { lanes: Map<string, number>; laneCount: number; height: number }>()
+    for (const row of rows) {
+      const combined: LaneItem[] = [
+        ...row.bookings.map(b => ({ key: `b${b.id}`, start_date: b.start_date, end_date: b.end_date })),
+        ...row.absences.map(a => ({ key: `a${a.id}`, start_date: a.start_date, end_date: a.end_date })),
+      ]
+      const lanes = assignLanes(combined)
+      const laneCount = lanes.size === 0 ? 0 : Math.max(...lanes.values()) + 1
+      layouts.set(row.employee.id, { lanes, laneCount, height: rowHeightForLaneCount(laneCount) })
+    }
+    return layouts
+  }, [rows])
 
   // ── Non-passive wheel zoom ───────────────────────────────────────────────────
   const timelineScrollRef = useRef<HTMLDivElement>(null)
@@ -266,7 +279,10 @@ export default function GanttChart({
     }
   }
 
-  function handleBarMouseDown(e: React.MouseEvent, kind: 'booking' | 'absence', id: number, originEmployeeId: number) {
+  // useCallback (stabile Referenz), damit die Bar-Komponenten diese Handler
+  // direkt als Prop bekommen können, statt sie pro Zeile in eine neue Inline-
+  // Funktion zu wrappen — sonst wäre React.memo an den Bars wirkungslos.
+  const handleBarMouseDown = useCallback((e: React.MouseEvent, kind: 'booking' | 'absence', id: number, originEmployeeId: number) => {
     if (kind === 'booking' && !onMoveBooking) return
     if (kind === 'absence' && !onMoveAbsence) return
     e.stopPropagation()
@@ -279,9 +295,9 @@ export default function GanttChart({
     setDragOverEmployeeId(originEmployeeId)
     dragStartX.current = e.clientX
     dragHasMoved.current = false
-  }
+  }, [onMoveBooking, onMoveAbsence, onSelectionChange])
 
-  function handleResizeMouseDown(e: React.MouseEvent, kind: 'booking' | 'absence', id: number, edge: 'start' | 'end') {
+  const handleResizeMouseDown = useCallback((e: React.MouseEvent, kind: 'booking' | 'absence', id: number, edge: 'start' | 'end') => {
     if (kind === 'booking' && !onResizeBooking) return
     if (kind === 'absence' && !onResizeAbsence) return
     e.stopPropagation(); e.preventDefault()
@@ -289,7 +305,7 @@ export default function GanttChart({
     onSelectionChange?.(null)
     setResizing({ kind, id }); setResizeEdge(edge); setResizeDeltaDays(0)
     resizeStartX.current = e.clientX; resizeHasMoved.current = false
-  }
+  }, [onResizeBooking, onResizeAbsence, onSelectionChange])
 
   function handleTimelineMouseLeave() {
     if (resizing !== null) {
@@ -303,10 +319,13 @@ export default function GanttChart({
     }
   }
 
-  function dayOffset(d: Date | string): number {
+  // useCallback, weil als Prop an jede einzelne Bar-Komponente durchgereicht
+  // (siehe React.memo an AbsenceBar/BookingBar weiter unten) — eine bei jedem
+  // Render neu erzeugte Funktion würde deren Memoization sonst wirkungslos machen.
+  const dayOffset = useCallback((d: Date | string): number => {
     const dt = typeof d === 'string' ? parseISO(d) : d
     return Math.max(0, differenceInDays(dt, viewStart))
-  }
+  }, [viewStart])
 
   const today = new Date()
 
@@ -547,9 +566,11 @@ export default function GanttChart({
                     dayOffset={dayOffset}
                     dayWidth={dayWidth}
                     totalDays={totalDays}
-                    onEdit={canManageAbsencesHere && onEditAbsence ? () => onEditAbsence(a, row.employee.id, `${row.employee.first_name} ${row.employee.last_name}`) : undefined}
+                    employeeId={row.employee.id}
+                    employeeName={`${row.employee.first_name} ${row.employee.last_name}`}
+                    onEdit={canManageAbsencesHere ? onEditAbsence : undefined}
                     isDragging={dragging?.kind === 'absence' && dragging.id === a.id}
-                    onBarMouseDown={(e, kind, id) => { if (canManageAbsencesHere) handleBarMouseDown(e, kind, id, row.employee.id) }}
+                    onBarMouseDown={handleBarMouseDown}
                     canDrag={canManageAbsencesHere && !!onMoveAbsence}
                     isResizing={resizing?.kind === 'absence' && resizing.id === a.id}
                     resizeEdge={resizing?.kind === 'absence' && resizing.id === a.id ? resizeEdge : null}
@@ -568,9 +589,10 @@ export default function GanttChart({
                     dayOffset={dayOffset}
                     dayWidth={dayWidth}
                     totalDays={totalDays}
-                    onEdit={canManageBookingsHere ? onEditBooking : () => {}}
+                    employeeId={row.employee.id}
+                    onEdit={canManageBookingsHere ? onEditBooking : undefined}
                     isDragging={dragging?.kind === 'booking' && dragging.id === b.id}
-                    onBarMouseDown={(e, kind, id) => { if (canManageBookingsHere) handleBarMouseDown(e, kind, id, row.employee.id) }}
+                    onBarMouseDown={handleBarMouseDown}
                     canDrag={canManageBookingsHere && !!onMoveBooking}
                     isResizing={resizing?.kind === 'booking' && resizing.id === b.id}
                     resizeEdge={resizing?.kind === 'booking' && resizing.id === b.id ? resizeEdge : null}
@@ -638,15 +660,16 @@ export default function GanttChart({
 
 // ─── Absence Bar ──────────────────────────────────────────────────────────────
 
-function AbsenceBar({
-  absence, lane, laneCount, dayOffset, dayWidth, totalDays, onEdit,
+const AbsenceBar = memo(function AbsenceBar({
+  absence, lane, laneCount, dayOffset, dayWidth, totalDays, employeeId, employeeName, onEdit,
   isDragging, onBarMouseDown, canDrag,
   isResizing, resizeEdge, resizeDeltaDays, onResizeMouseDown,
 }: {
   absence: Absence; lane: number; laneCount: number; dayOffset: (d: string) => number; dayWidth: number
-  totalDays: number; onEdit?: () => void
+  totalDays: number; employeeId: number; employeeName: string
+  onEdit?: (absence: Absence, employeeId: number, employeeName: string) => void
   isDragging: boolean
-  onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number) => void; canDrag: boolean
+  onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, employeeId: number) => void; canDrag: boolean
   isResizing: boolean; resizeEdge: 'start' | 'end' | null; resizeDeltaDays: number
   onResizeMouseDown?: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, edge: 'start' | 'end') => void
 }) {
@@ -672,9 +695,9 @@ function AbsenceBar({
           ${canDrag && !isDragging ? 'cursor-grab' : onEdit ? 'cursor-pointer' : ''}`}
         style={{ left: clampedLeft, width: clampedWidth, top: BAR_TOP, height: BAR_H }}
         title={tooltip}
-        onMouseDown={e => { if (!isDragging) onBarMouseDown(e, 'absence', absence.id) }}
+        onMouseDown={e => { if (!isDragging && canDrag) onBarMouseDown(e, 'absence', absence.id, employeeId) }}
         onClick={e => e.stopPropagation()}
-        onDoubleClick={e => { if (!isDragging && onEdit) { e.stopPropagation(); onEdit() } }}
+        onDoubleClick={e => { if (!isDragging && onEdit) { e.stopPropagation(); onEdit(absence, employeeId, employeeName) } }}
       >
         {onResizeMouseDown && dayWidth >= 10 && (
           <div
@@ -712,7 +735,7 @@ function AbsenceBar({
       })()}
     </>
   )
-}
+})
 
 // ─── Absence Drag Ghost ─────────────────────────────────────────────────────────
 // Faded preview shown in whichever row the cursor is currently over while dragging,
@@ -756,15 +779,15 @@ function bookingBarColorClasses(booking: GanttBooking): string {
     : 'bg-yellow-100 border-yellow-400 text-yellow-900 dark:bg-yellow-900/50 dark:border-yellow-500 dark:text-yellow-200 hc:bg-black hc:border-2 hc:border-yellow-400 hc:text-yellow-300'
 }
 
-function BookingBar({
-  booking, lane, laneCount, dayOffset, dayWidth, totalDays, onEdit,
+const BookingBar = memo(function BookingBar({
+  booking, lane, laneCount, dayOffset, dayWidth, totalDays, employeeId, onEdit,
   isDragging, onBarMouseDown, canDrag,
   isResizing, resizeEdge, resizeDeltaDays, onResizeMouseDown,
 }: {
   booking: GanttBooking; lane: number; laneCount: number; dayOffset: (d: string) => number; dayWidth: number
-  totalDays: number; onEdit: (b: GanttBooking) => void
+  totalDays: number; employeeId: number; onEdit?: (b: GanttBooking) => void
   isDragging: boolean
-  onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number) => void; canDrag: boolean
+  onBarMouseDown: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, employeeId: number) => void; canDrag: boolean
   isResizing: boolean; resizeEdge: 'start' | 'end' | null; resizeDeltaDays: number
   onResizeMouseDown?: (e: React.MouseEvent, kind: 'booking' | 'absence', id: number, edge: 'start' | 'end') => void
 }) {
@@ -817,9 +840,9 @@ function BookingBar({
           ${canDrag && !isDragging ? 'cursor-grab' : 'cursor-pointer'}`}
         style={{ left: clampedLeft, width: clampedWidth, top: BAR_TOP, height: BAR_H }}
         title={tooltip}
-        onMouseDown={e => { if (!isDragging) onBarMouseDown(e, 'booking', booking.id) }}
+        onMouseDown={e => { if (!isDragging && canDrag) onBarMouseDown(e, 'booking', booking.id, employeeId) }}
         onClick={e => e.stopPropagation()}
-        onDoubleClick={e => { if (!isDragging) { e.stopPropagation(); onEdit(booking) } }}
+        onDoubleClick={e => { if (!isDragging && onEdit) { e.stopPropagation(); onEdit(booking) } }}
       >
         {booking.travel_out && (
           <div
@@ -877,7 +900,7 @@ function BookingBar({
       })()}
     </>
   )
-}
+})
 
 // ─── Booking Drag Ghost ─────────────────────────────────────────────────────────
 // Faded preview shown in whichever row the cursor is currently over while dragging,

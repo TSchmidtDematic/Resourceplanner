@@ -171,7 +171,7 @@ export default function BookingModal({
       includeSunday: false,
     })))
     setNotes(editBooking?.notes ?? '')
-  }, [isOpen, editBooking, defaultEmployeeId, defaultProjectId, defaultStartDate, employees, isResource, user])
+  }, [isOpen, editBooking, defaultEmployeeId, defaultProjectId, defaultStartDate, defaultEndDate, defaultHours, employees, isResource, user])
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projects', ''],
