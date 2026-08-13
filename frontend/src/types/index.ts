@@ -9,7 +9,7 @@ export type SkillCategory = 'MACHINE_TYPE' | 'SAFETY' | 'LANGUAGE' | 'CERTIFICAT
 export type GermanState = 'BW' | 'BY' | 'BE' | 'BB' | 'HB' | 'HH' | 'HE' | 'MV' | 'NI' | 'NW' | 'RP' | 'SL' | 'SN' | 'ST' | 'SH' | 'TH'
 export type EmployeeCountry = 'DE' | 'ES' | 'LT'
 
-export interface Department { id: number; name: string; code: number; name_en?: string; name_es?: string; name_lt?: string }
+export interface Department { id: number; name: string; code: number; name_en?: string; name_es?: string; name_lt?: string; hourly_rate?: number }
 export interface Location { id: number; name: string; country_code?: string; name_en?: string; name_es?: string; name_lt?: string }
 
 export interface Skill {
@@ -127,6 +127,7 @@ export interface ChangeRequest {
   id: number
   project_id: number
   psp_element_id: number
+  department_id?: number
   type: ChangeRequestType
   number: string
   vr_number?: string

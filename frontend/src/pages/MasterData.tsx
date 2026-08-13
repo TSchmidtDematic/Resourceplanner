@@ -468,7 +468,7 @@ function DepartmentsTab() {
     updateFn: masterApi.updateDepartment,
   })
 
-  const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; code: number } | null>(null)
+  const [editForm, setEditForm] = useState<{ name: string; name_en: string; name_es: string; name_lt: string; code: number; hourly_rate: number | '' } | null>(null)
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -479,12 +479,13 @@ function DepartmentsTab() {
       name_es: fd.get('name_es') as string || undefined,
       name_lt: fd.get('name_lt') as string || undefined,
       code: Number(fd.get('code')),
+      hourly_rate: fd.get('hourly_rate') ? Number(fd.get('hourly_rate')) : undefined,
     } as any)
   }
 
   function startEdit(d: Department) {
     setEditingId(d.id)
-    setEditForm({ name: d.name, name_en: d.name_en ?? '', name_es: d.name_es ?? '', name_lt: d.name_lt ?? '', code: d.code })
+    setEditForm({ name: d.name, name_en: d.name_en ?? '', name_es: d.name_es ?? '', name_lt: d.name_lt ?? '', code: d.code, hourly_rate: d.hourly_rate ?? '' })
   }
   function saveEdit(id: number) {
     if (!editForm) return
@@ -496,6 +497,7 @@ function DepartmentsTab() {
         name_es: editForm.name_es || undefined,
         name_lt: editForm.name_lt || undefined,
         code: editForm.code,
+        hourly_rate: editForm.hourly_rate === '' ? undefined : editForm.hourly_rate,
       },
     })
   }
@@ -510,6 +512,7 @@ function DepartmentsTab() {
           <form onSubmit={handleCreate} className="flex gap-4 items-end flex-wrap">
             <div><label className="label">{t('masterData.deptCode')}</label><input name="code" type="number" className="input w-24" /></div>
             <LocalizedNameFormFields />
+            <div><label className="label">{t('masterData.deptHourlyRate')}</label><input name="hourly_rate" type="number" step={0.5} className="input w-28" /></div>
             <button type="submit" className="btn-primary">{t('common.save')}</button>
             <button type="button" className="btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
           </form>
@@ -525,6 +528,14 @@ function DepartmentsTab() {
               onChange={e => setEditForm({ ...editForm!, code: Number(e.target.value) })}
             />
             <LocalizedNameEditFields form={editForm!} onChange={patch => setEditForm({ ...editForm!, ...patch })} />
+            <input
+              type="number"
+              step={0.5}
+              className="input text-sm w-28"
+              placeholder={t('masterData.deptHourlyRate')}
+              value={editForm!.hourly_rate}
+              onChange={e => setEditForm({ ...editForm!, hourly_rate: e.target.value === '' ? '' : Number(e.target.value) })}
+            />
             <button className="btn-primary text-xs py-1" onClick={() => saveEdit(d.id)}>{t('common.save')}</button>
             <button className="btn-secondary text-xs py-1" onClick={() => setEditingId(null)}>{t('common.cancel')}</button>
           </div>
@@ -532,6 +543,9 @@ function DepartmentsTab() {
           <div key={d.id} className="flex items-center gap-3 py-2 border-b border-gray-100 dark:border-gray-800 hc:border-gray-700 last:border-0">
             <span className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 hc:bg-black hc:text-blue-300 hc:border hc:border-blue-400 text-xs font-bold flex items-center justify-center">{d.code}</span>
             <span className="text-sm text-gray-800 dark:text-gray-200 hc:text-white flex-1">{localizedName(d, i18n.language)}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 mr-2">
+              {d.hourly_rate != null ? `${d.hourly_rate}€/h` : t('masterData.deptHourlyRateUnset')}
+            </span>
             <button className="text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline" onClick={() => startEdit(d)}>{t('common.edit')}</button>
           </div>
         ))}

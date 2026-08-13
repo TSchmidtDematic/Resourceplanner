@@ -59,6 +59,11 @@ export default function ProjectDetail() {
     queryFn: masterApi.getLHDs,
   })
 
+  const { data: departments = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: masterApi.getDepartments,
+  })
+
   const { data: equipment = [] } = useQuery({
     queryKey: ['equipment', { project_id: projectId }],
     queryFn: () => equipmentApi.list({ project_id: projectId }),
@@ -206,6 +211,7 @@ export default function ProjectDetail() {
   // ─── VR/CR (Variance Request / Change Request) ───────────────────────────
   interface CrForm {
     psp_element_id: number | ''
+    department_id: number | ''
     type: ChangeRequestType
     number: string
     vr_number: string
@@ -218,7 +224,7 @@ export default function ProjectDetail() {
     is_rejected: boolean
   }
   const emptyCrForm: CrForm = {
-    psp_element_id: '', type: 'VR', number: '', vr_number: '', description: '',
+    psp_element_id: '', department_id: '', type: 'VR', number: '', vr_number: '', description: '',
     hours: '', persons: 1, hourly_rate: '', comment: '', is_approved: false, is_rejected: false,
   }
   const [showCrForm, setShowCrForm] = useState(false)
@@ -256,6 +262,7 @@ export default function ProjectDetail() {
     setCrEditingId(cr.id)
     setCrForm({
       psp_element_id: cr.psp_element_id,
+      department_id: cr.department_id ?? '',
       type: cr.type,
       number: cr.number,
       vr_number: cr.vr_number ?? '',
@@ -270,6 +277,18 @@ export default function ProjectDetail() {
     setShowCrForm(true)
   }
 
+  // Stundensatz aus dem in Stammdaten gepflegten Abteilungs-Satz vorbelegen —
+  // bleibt danach frei editierbar, falls im Einzelfall ein anderer Satz gilt.
+  function handleCrDepartmentChange(value: string) {
+    const departmentId = value ? Number(value) : ''
+    const dept = departments.find(d => d.id === departmentId)
+    setCrForm({
+      ...crForm,
+      department_id: departmentId,
+      hourly_rate: dept?.hourly_rate ?? crForm.hourly_rate,
+    })
+  }
+
   function cancelCrForm() {
     setShowCrForm(false)
     setCrEditingId(null)
@@ -281,6 +300,7 @@ export default function ProjectDetail() {
     if (crForm.psp_element_id === '' || crForm.hours === '' || crForm.hourly_rate === '') return
     const payload: CrPayload = {
       psp_element_id: Number(crForm.psp_element_id),
+      department_id: crForm.department_id === '' ? undefined : Number(crForm.department_id),
       type: crForm.type,
       number: crForm.number,
       vr_number: crForm.vr_number || undefined,
@@ -789,6 +809,19 @@ export default function ProjectDetail() {
                   <option value="">–</option>
                   {project.psp_elements.map(psp => (
                     <option key={psp.id} value={psp.id}>{psp.code}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.department')}</label>
+                <select
+                  value={crForm.department_id}
+                  onChange={e => handleCrDepartmentChange(e.target.value)}
+                  className="input text-xs"
+                >
+                  <option value="">–</option>
+                  {departments.map(dep => (
+                    <option key={dep.id} value={dep.id}>{localizedName(dep, i18n.language)}</option>
                   ))}
                 </select>
               </div>
