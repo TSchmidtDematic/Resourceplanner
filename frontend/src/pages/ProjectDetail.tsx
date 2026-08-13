@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { projectApi, bookingApi, masterApi, equipmentApi } from '../api/endpoints'
+import { projectApi, bookingApi, masterApi, equipmentApi, changeRequestApi } from '../api/endpoints'
 import { ProjectStatusBadge, BookingTypeBadge, EquipmentStatusBadge } from '../components/shared/StatusBadge'
 import BookingModal from '../components/gantt/BookingModal'
 import BookingHistoryList from '../components/gantt/BookingHistoryList'
@@ -10,7 +10,7 @@ import NotifyProjectModal, { type EmployeeBookingGroup } from '../components/gan
 import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import { format, parseISO, addDays } from 'date-fns'
-import type { Booking, Project, PSPElement, Equipment } from '../types'
+import type { Booking, Project, PSPElement, Equipment, ChangeRequest, ChangeRequestType } from '../types'
 
 const STATUS_OPTIONS = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const
 
@@ -62,6 +62,12 @@ export default function ProjectDetail() {
   const { data: equipment = [] } = useQuery({
     queryKey: ['equipment', { project_id: projectId }],
     queryFn: () => equipmentApi.list({ project_id: projectId }),
+    enabled: !!project,
+  })
+
+  const { data: changeRequests = [] } = useQuery({
+    queryKey: ['change-requests', projectId],
+    queryFn: () => changeRequestApi.list(projectId),
     enabled: !!project,
   })
 
@@ -117,6 +123,14 @@ export default function ProjectDetail() {
       cur = addDays(cur, 1)
     }
     bookedHoursByPsp.set(b.psp_element_id, (bookedHoursByPsp.get(b.psp_element_id) ?? 0) + b.hours_per_day * workDays)
+  }
+
+  // Genehmigte VR/CR-Stunden je PSP-Element — fließen dynamisch als Zuschlag ins
+  // Budget ein (siehe dashboard.py/reports.py), ohne psp.budget_hours zu verändern.
+  const approvedHoursByPsp = new Map<number, number>()
+  for (const cr of changeRequests) {
+    if (!cr.is_approved) continue
+    approvedHoursByPsp.set(cr.psp_element_id, (approvedHoursByPsp.get(cr.psp_element_id) ?? 0) + cr.total_hours)
   }
 
   const regeneratePSP = useMutation({
@@ -186,6 +200,114 @@ export default function ProjectDetail() {
       description: fd.get('description') as string || undefined,
       trade_id: fd.get('trade_id') as string || undefined,
       budget_hours: fd.get('budget_hours') ? Number(fd.get('budget_hours')) : undefined,
+    })
+  }
+
+  // ─── VR/CR (Violence Request / Change Request) ───────────────────────────
+  interface CrForm {
+    psp_element_id: number | ''
+    type: ChangeRequestType
+    number: string
+    vr_number: string
+    description: string
+    hours: number | ''
+    persons: number
+    hourly_rate: number | ''
+    comment: string
+    is_approved: boolean
+    is_rejected: boolean
+  }
+  const emptyCrForm: CrForm = {
+    psp_element_id: '', type: 'VR', number: '', vr_number: '', description: '',
+    hours: '', persons: 1, hourly_rate: '', comment: '', is_approved: false, is_rejected: false,
+  }
+  const [showCrForm, setShowCrForm] = useState(false)
+  const [crEditingId, setCrEditingId] = useState<number | null>(null)
+  const [crForm, setCrForm] = useState<CrForm>(emptyCrForm)
+
+  type CrPayload = Omit<ChangeRequest, 'id' | 'project_id' | 'created_at' | 'total_hours' | 'total_cost'>
+
+  const addCrMutation = useMutation({
+    mutationFn: (d: CrPayload) => changeRequestApi.create(projectId, d),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['change-requests', projectId] })
+      setShowCrForm(false)
+      setCrForm(emptyCrForm)
+    },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+  })
+  const updateCrMutation = useMutation({
+    mutationFn: ({ id, d }: { id: number; d: CrPayload }) => changeRequestApi.update(projectId, id, d),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['change-requests', projectId] })
+      setShowCrForm(false)
+      setCrEditingId(null)
+      setCrForm(emptyCrForm)
+    },
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+  })
+  const deleteCrMutation = useMutation({
+    mutationFn: (id: number) => changeRequestApi.delete(projectId, id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['change-requests', projectId] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+  })
+
+  function startCrEdit(cr: ChangeRequest) {
+    setCrEditingId(cr.id)
+    setCrForm({
+      psp_element_id: cr.psp_element_id,
+      type: cr.type,
+      number: cr.number,
+      vr_number: cr.vr_number ?? '',
+      description: cr.description,
+      hours: cr.hours,
+      persons: cr.persons,
+      hourly_rate: cr.hourly_rate,
+      comment: cr.comment ?? '',
+      is_approved: cr.is_approved,
+      is_rejected: cr.is_rejected,
+    })
+    setShowCrForm(true)
+  }
+
+  function cancelCrForm() {
+    setShowCrForm(false)
+    setCrEditingId(null)
+    setCrForm(emptyCrForm)
+  }
+
+  function handleCrSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (crForm.psp_element_id === '' || crForm.hours === '' || crForm.hourly_rate === '') return
+    const payload: CrPayload = {
+      psp_element_id: Number(crForm.psp_element_id),
+      type: crForm.type,
+      number: crForm.number,
+      vr_number: crForm.vr_number || undefined,
+      description: crForm.description,
+      hours: Number(crForm.hours),
+      persons: crForm.persons,
+      hourly_rate: Number(crForm.hourly_rate),
+      comment: crForm.comment || undefined,
+      is_approved: crForm.is_approved,
+      is_rejected: crForm.is_rejected,
+    }
+    if (crEditingId != null) updateCrMutation.mutate({ id: crEditingId, d: payload })
+    else addCrMutation.mutate(payload)
+  }
+
+  // Schnelles Umschalten von Genehmigt/Abgelehnt direkt in der Tabelle, ohne das
+  // Formular zu öffnen — die beiden Flags schließen sich gegenseitig aus.
+  function toggleCrFlag(cr: ChangeRequest, flag: 'is_approved' | 'is_rejected') {
+    const turningOn = !cr[flag]
+    const { id: _id, project_id: _projectId, created_at: _createdAt, total_hours: _totalHours, total_cost: _totalCost, ...rest } = cr
+    updateCrMutation.mutate({
+      id: cr.id,
+      d: {
+        ...rest,
+        is_approved: flag === 'is_approved' ? turningOn : (turningOn ? false : cr.is_approved),
+        is_rejected: flag === 'is_rejected' ? turningOn : (turningOn ? false : cr.is_rejected),
+      },
     })
   }
 
@@ -508,7 +630,11 @@ export default function ProjectDetail() {
                 {project.psp_elements.map(psp => {
                   const isEditing = canEdit && pspEditingId === psp.id
                   const booked = bookedHoursByPsp.get(psp.id) ?? 0
-                  const overBudget = psp.budget_hours != null && booked > psp.budget_hours
+                  const approvedCrHours = approvedHoursByPsp.get(psp.id) ?? 0
+                  const effectiveBudget = psp.budget_hours != null || approvedCrHours !== 0
+                    ? (psp.budget_hours ?? 0) + approvedCrHours
+                    : null
+                  const overBudget = effectiveBudget != null && booked > effectiveBudget
                   return (
                     <tr key={psp.id} className="border-b border-gray-100 dark:border-gray-800 hc:border-gray-700 last:border-0">
                       <td className="py-1.5 pr-2 align-middle whitespace-nowrap">
@@ -551,13 +677,18 @@ export default function ProjectDetail() {
                       </td>
                       <td className="py-1.5 pr-2 align-middle whitespace-nowrap">
                         <span
-                          className={`text-xs ${overBudget ? 'text-red-600 dark:text-red-400 hc:text-red-400 font-medium' : 'text-gray-500 dark:text-gray-400 hc:text-gray-300'}`}
+                          className={`block text-xs ${overBudget ? 'text-red-600 dark:text-red-400 hc:text-red-400 font-medium' : 'text-gray-500 dark:text-gray-400 hc:text-gray-300'}`}
                           title={t('projects.pspBookedHint')}
                         >
-                          {psp.budget_hours != null
-                            ? t('projects.pspBookedOfBudget', { booked: Math.round(booked * 10) / 10, budget: psp.budget_hours })
+                          {effectiveBudget != null
+                            ? t('projects.pspBookedOfBudget', { booked: Math.round(booked * 10) / 10, budget: Math.round(effectiveBudget * 10) / 10 })
                             : t('projects.pspBookedHours', { booked: Math.round(booked * 10) / 10 })}
                         </span>
+                        {approvedCrHours !== 0 && (
+                          <span className="block text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300">
+                            {t('projects.pspBudgetSurcharge', { hours: approvedCrHours })}
+                          </span>
+                        )}
                       </td>
                       <td className="py-1.5 align-middle whitespace-nowrap text-right">
                         {isEditing ? (
@@ -601,6 +732,229 @@ export default function ProjectDetail() {
           )}
         </div>
       </div>
+
+      {canEdit && (
+        <div className="card mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="font-semibold text-gray-900 dark:text-gray-100 hc:text-white">
+              {t('changeRequests.title')} ({changeRequests.length})
+            </h3>
+            <button
+              className="btn-secondary text-xs py-1"
+              onClick={() => { setCrEditingId(null); setCrForm(emptyCrForm); setShowCrForm(s => !s) }}
+            >
+              {t('changeRequests.addButton')}
+            </button>
+          </div>
+
+          {showCrForm && (
+            <form onSubmit={handleCrSubmit} className="mb-4 grid grid-cols-2 md:grid-cols-4 gap-2 p-3 bg-gray-50 dark:bg-gray-800 hc:bg-black hc:border hc:border-white rounded-lg">
+              <div>
+                <label className="label">{t('changeRequests.number')}</label>
+                <input
+                  required
+                  value={crForm.number}
+                  onChange={e => setCrForm({ ...crForm, number: e.target.value })}
+                  placeholder={t('changeRequests.numberHint')}
+                  className="input text-xs"
+                />
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.vrNumber')}</label>
+                <input
+                  value={crForm.vr_number}
+                  onChange={e => setCrForm({ ...crForm, vr_number: e.target.value })}
+                  className="input text-xs"
+                />
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.type')}</label>
+                <select
+                  value={crForm.type}
+                  onChange={e => setCrForm({ ...crForm, type: e.target.value as ChangeRequestType })}
+                  className="input text-xs"
+                >
+                  <option value="VR">{t('changeRequests.typeVR')}</option>
+                  <option value="CR">{t('changeRequests.typeCR')}</option>
+                </select>
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.pspElement')}</label>
+                <select
+                  required
+                  value={crForm.psp_element_id}
+                  onChange={e => setCrForm({ ...crForm, psp_element_id: e.target.value ? Number(e.target.value) : '' })}
+                  className="input text-xs"
+                >
+                  <option value="">–</option>
+                  {project.psp_elements.map(psp => (
+                    <option key={psp.id} value={psp.id}>{psp.code}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-span-2 md:col-span-4">
+                <label className="label">{t('changeRequests.description')}</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={crForm.description}
+                  onChange={e => setCrForm({ ...crForm, description: e.target.value })}
+                  className="input text-xs"
+                />
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.hours')}</label>
+                <input
+                  required
+                  type="number"
+                  step={0.5}
+                  value={crForm.hours}
+                  onChange={e => setCrForm({ ...crForm, hours: e.target.value === '' ? '' : Number(e.target.value) })}
+                  className="input text-xs"
+                />
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.persons')}</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={crForm.persons}
+                  onChange={e => setCrForm({ ...crForm, persons: Number(e.target.value) || 1 })}
+                  className="input text-xs"
+                />
+              </div>
+              <div>
+                <label className="label">{t('changeRequests.hourlyRate')}</label>
+                <input
+                  required
+                  type="number"
+                  step={0.5}
+                  value={crForm.hourly_rate}
+                  onChange={e => setCrForm({ ...crForm, hourly_rate: e.target.value === '' ? '' : Number(e.target.value) })}
+                  className="input text-xs"
+                />
+              </div>
+              <div className="flex items-end text-xs text-gray-500 dark:text-gray-400 hc:text-gray-200">
+                {crForm.hours !== '' && crForm.hourly_rate !== '' &&
+                  t('changeRequests.calcSummary', { hours: crForm.hours, persons: crForm.persons, rate: crForm.hourly_rate })}
+              </div>
+              <div className="col-span-2 md:col-span-4">
+                <label className="label">{t('changeRequests.comment')}</label>
+                <textarea
+                  rows={2}
+                  value={crForm.comment}
+                  onChange={e => setCrForm({ ...crForm, comment: e.target.value })}
+                  className="input text-xs"
+                />
+              </div>
+              <div className="flex items-center gap-4 col-span-2">
+                <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={crForm.is_approved}
+                    onChange={e => setCrForm({ ...crForm, is_approved: e.target.checked, is_rejected: e.target.checked ? false : crForm.is_rejected })}
+                    className="accent-green-600"
+                  />
+                  {t('changeRequests.approved')}
+                </label>
+                <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={crForm.is_rejected}
+                    onChange={e => setCrForm({ ...crForm, is_rejected: e.target.checked, is_approved: e.target.checked ? false : crForm.is_approved })}
+                    className="accent-red-600"
+                  />
+                  {t('changeRequests.rejected')}
+                </label>
+              </div>
+              <div className="col-span-2 md:col-span-4 flex gap-2">
+                <button type="submit" className="btn-primary py-1 text-xs" disabled={addCrMutation.isPending || updateCrMutation.isPending}>
+                  {t('common.save')}
+                </button>
+                <button type="button" className="btn-secondary py-1 text-xs" onClick={cancelCrForm}>
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {changeRequests.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('changeRequests.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
+                  <tr>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.number')}</th>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.type')}</th>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.description')}</th>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.pspElements')}</th>
+                    <th className="text-right px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.totalHours')}</th>
+                    <th className="text-right px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.totalCost')}</th>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.vrNumber')}</th>
+                    <th className="text-center px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.approved')}</th>
+                    <th className="text-center px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.rejected')}</th>
+                    <th className="text-left px-2 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('changeRequests.comment')}</th>
+                    <th className="px-2 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {changeRequests.map(cr => {
+                    const psp = project.psp_elements.find(p => p.id === cr.psp_element_id)
+                    const struck = cr.is_rejected
+                      ? 'line-through text-gray-400 dark:text-gray-500 hc:text-gray-400'
+                      : 'text-gray-700 dark:text-gray-300 hc:text-white'
+                    return (
+                      <tr key={cr.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 hc:hover:bg-gray-800">
+                        <td className={`px-2 py-1.5 whitespace-nowrap font-mono ${struck}`}>{cr.number}</td>
+                        <td className="px-2 py-1.5">
+                          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
+                            cr.type === 'VR'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 hc:bg-black hc:border hc:border-amber-400 hc:text-amber-300'
+                              : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 hc:bg-black hc:border hc:border-blue-400 hc:text-blue-300'
+                          }`}>
+                            {cr.type}
+                          </span>
+                        </td>
+                        <td className={`px-2 py-1.5 max-w-xs truncate ${struck}`} title={cr.description}>{cr.description}</td>
+                        <td className="px-2 py-1.5 whitespace-nowrap">
+                          {psp ? <code className="text-xs bg-gray-100 dark:bg-gray-800 dark:text-gray-300 hc:bg-black hc:text-white hc:border hc:border-white px-1.5 py-0.5 rounded">{psp.code}</code> : '–'}
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-gray-600 dark:text-gray-400 hc:text-gray-200">{cr.total_hours}h</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-gray-600 dark:text-gray-400 hc:text-gray-200">
+                          {cr.total_cost.toLocaleString(i18n.language)}€
+                        </td>
+                        <td className={`px-2 py-1.5 whitespace-nowrap ${struck}`}>{cr.vr_number ?? '–'}</td>
+                        <td className="px-2 py-1.5 text-center">
+                          <input type="checkbox" checked={cr.is_approved} onChange={() => toggleCrFlag(cr, 'is_approved')} className="accent-green-600" />
+                        </td>
+                        <td className="px-2 py-1.5 text-center">
+                          <input type="checkbox" checked={cr.is_rejected} onChange={() => toggleCrFlag(cr, 'is_rejected')} className="accent-red-600" />
+                        </td>
+                        <td className={`px-2 py-1.5 max-w-xs truncate ${struck}`} title={cr.comment}>{cr.comment ?? ''}</td>
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                          <button className="text-xs text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline" onClick={() => startCrEdit(cr)}>
+                            {t('common.edit')}
+                          </button>
+                          <button
+                            className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs ml-2"
+                            onClick={() => {
+                              if (confirm(t('changeRequests.deleteConfirm', { number: cr.number })))
+                                deleteCrMutation.mutate(cr.id)
+                            }}
+                          >
+                            {t('common.delete')}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {project.notes && (
         <div className="card">

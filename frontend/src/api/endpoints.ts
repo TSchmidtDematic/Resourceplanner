@@ -2,7 +2,7 @@ import api from './client'
 import type {
   Department, Location, Skill, MachineType, LoadHandlingDevice,
   Employee, EmployeeList, EmployeeSkill, Visa,
-  Equipment, Project, ProjectList, PSPElement, PSPTemplate,
+  Equipment, Project, ProjectList, PSPElement, PSPTemplate, ChangeRequest,
   Booking, GanttData, AvailableEmployee, ValidateResponse, BookingHistoryEntry, OnlineUser, ProjectStatus,
   Absence, PublicHoliday,
   DashboardStats, MyDashboardData, VacationSummary, SchoolHoliday,
@@ -126,6 +126,17 @@ export const projectApi = {
     api.delete(`/projects/${projId}/psp/${pspId}`),
   regeneratePSP: (id: number) =>
     api.post<PSPElement[]>(`/projects/${id}/regenerate-psp`).then(r => r.data),
+}
+
+export const changeRequestApi = {
+  list: (projectId: number) =>
+    api.get<ChangeRequest[]>(`/projects/${projectId}/change-requests`).then(r => r.data),
+  create: (projectId: number, d: Omit<ChangeRequest, 'id' | 'project_id' | 'created_at' | 'total_hours' | 'total_cost'>) =>
+    api.post<ChangeRequest>(`/projects/${projectId}/change-requests`, d).then(r => r.data),
+  update: (projectId: number, id: number, d: Omit<ChangeRequest, 'id' | 'project_id' | 'created_at' | 'total_hours' | 'total_cost'>) =>
+    api.put<ChangeRequest>(`/projects/${projectId}/change-requests/${id}`, d).then(r => r.data),
+  delete: (projectId: number, id: number) =>
+    api.delete(`/projects/${projectId}/change-requests/${id}`),
 }
 
 // ─── Bookings ────────────────────────────────────────────────────────────────

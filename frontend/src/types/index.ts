@@ -121,6 +121,27 @@ export interface PSPElement {
   budget_hours?: number
 }
 
+export type ChangeRequestType = 'VR' | 'CR'
+
+export interface ChangeRequest {
+  id: number
+  project_id: number
+  psp_element_id: number
+  type: ChangeRequestType
+  number: string
+  vr_number?: string
+  description: string
+  hours: number
+  persons: number
+  hourly_rate: number
+  comment?: string
+  is_approved: boolean
+  is_rejected: boolean
+  total_hours: number
+  total_cost: number
+  created_at: string
+}
+
 export interface PSPTemplate {
   id: number
   machine_category?: MachineCategory | null
