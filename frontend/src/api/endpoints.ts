@@ -3,7 +3,7 @@ import type {
   Department, Location, Skill, MachineType, LoadHandlingDevice,
   Employee, EmployeeList, EmployeeSkill, Visa,
   Equipment, Project, ProjectList, PSPElement, PSPTemplate,
-  Booking, GanttData, ValidateResponse, BookingHistoryEntry, OnlineUser,
+  Booking, GanttData, AvailableEmployee, ValidateResponse, BookingHistoryEntry, OnlineUser,
   Absence, PublicHoliday,
   DashboardStats, MyDashboardData, VacationSummary, SchoolHoliday,
   BackupSettings, BackupFileInfo, PlanningSettings, WorkLocation,
@@ -222,6 +222,8 @@ export const schoolHolidayApi = {
 export const ganttApi = {
   getData: (params: { start: string; end: string; department_ids?: string; project_id?: number; employee_id?: number }) =>
     api.get<GanttData>('/gantt/', { params }).then(r => r.data),
+  searchAvailability: (params: { start: string; end: string; skill_id?: number; department_ids?: string }) =>
+    api.get<AvailableEmployee[]>('/gantt/availability', { params }).then(r => r.data),
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────

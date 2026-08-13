@@ -647,6 +647,26 @@ const de = {
     hint: 'Hinweis:',
     hintText: 'Alle Berichte werden als Excel-Datei (.xlsx) heruntergeladen und können direkt in Microsoft Excel geöffnet werden. Die Daten entsprechen dem aktuellen Stand der Datenbank zum Zeitpunkt des Exports.',
   },
+  employeeSearch: {
+    openButton: '🔍 Verfügbarkeit suchen',
+    title: 'Wer ist frei und qualifiziert?',
+    skillLabel: 'Qualifikation',
+    allSkills: '– alle Qualifikationen –',
+    colName: 'Name',
+    colDepartment: 'Abteilung',
+    colUtilization: 'Auslastung',
+    colAvailableHours: 'Verfügbare Std.',
+    colAbsenceDays: 'Abwesenheit',
+    colSkill: 'Qualifikation',
+    skillValid: 'gültig',
+    skillExpiring: 'läuft ab {{date}} ab',
+    skillExpired: 'abgelaufen seit {{date}}',
+    skillNone: 'kein Nachweis',
+    absenceDaysCount: '{{count}} Tag(e)',
+    noResults: 'Keine passenden Mitarbeiter gefunden.',
+    invalidRange: 'Enddatum muss nach dem Startdatum liegen.',
+    createBooking: 'Buchung anlegen',
+  },
 } as const
 
 export default de

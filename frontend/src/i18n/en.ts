@@ -647,6 +647,26 @@ const en = {
     hint: 'Note:',
     hintText: 'All reports are downloaded as Excel files (.xlsx) and can be opened directly in Microsoft Excel. The data reflects the current state of the database at the time of export.',
   },
+  employeeSearch: {
+    openButton: '🔍 Find Availability',
+    title: 'Who is available and qualified?',
+    skillLabel: 'Skill',
+    allSkills: '– all skills –',
+    colName: 'Name',
+    colDepartment: 'Department',
+    colUtilization: 'Utilization',
+    colAvailableHours: 'Available Hrs.',
+    colAbsenceDays: 'Absence',
+    colSkill: 'Skill',
+    skillValid: 'valid',
+    skillExpiring: 'expires {{date}}',
+    skillExpired: 'expired since {{date}}',
+    skillNone: 'not on file',
+    absenceDaysCount: '{{count}} day(s)',
+    noResults: 'No matching employees found.',
+    invalidRange: 'End date must be after the start date.',
+    createBooking: 'Create Booking',
+  },
 } as const
 
 export default en

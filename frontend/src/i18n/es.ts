@@ -647,6 +647,26 @@ const es = {
     hint: 'Nota:',
     hintText: 'Todos los informes se descargan como archivos Excel (.xlsx) y se pueden abrir directamente en Microsoft Excel. Los datos reflejan el estado actual de la base de datos en el momento de la exportación.',
   },
+  employeeSearch: {
+    openButton: '🔍 Buscar disponibilidad',
+    title: '¿Quién está disponible y cualificado?',
+    skillLabel: 'Cualificación',
+    allSkills: '– todas las cualificaciones –',
+    colName: 'Nombre',
+    colDepartment: 'Departamento',
+    colUtilization: 'Ocupación',
+    colAvailableHours: 'Horas disponibles',
+    colAbsenceDays: 'Ausencia',
+    colSkill: 'Cualificación',
+    skillValid: 'válida',
+    skillExpiring: 'vence el {{date}}',
+    skillExpired: 'caducada desde {{date}}',
+    skillNone: 'sin acreditar',
+    absenceDaysCount: '{{count}} día(s)',
+    noResults: 'No se encontraron empleados que coincidan.',
+    invalidRange: 'La fecha de fin debe ser posterior a la de inicio.',
+    createBooking: 'Crear reserva',
+  },
 } as const
 
 export default es

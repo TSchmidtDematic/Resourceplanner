@@ -8,6 +8,7 @@ import GanttChart, { type ZoomLevel, type GanttSelection } from '../components/g
 import BookingModal from '../components/gantt/BookingModal'
 import AbsenceModal from '../components/gantt/AbsenceModal'
 import ConflictsModal from '../components/gantt/ConflictsModal'
+import AvailabilitySearchModal from '../components/gantt/AvailabilitySearchModal'
 import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { GanttBooking, Absence } from '../types'
@@ -62,6 +63,7 @@ export default function Disposition() {
 
   const [ganttSelection, setGanttSelection] = useState<GanttSelection | null>(null)
   const [conflictsModalOpen, setConflictsModalOpen] = useState(false)
+  const [availabilityModalOpen, setAvailabilityModalOpen] = useState(false)
 
   const { viewStart, viewEnd } = useMemo(() => {
     if (customRange) {
@@ -126,6 +128,15 @@ export default function Disposition() {
       setDefaultEndDate(undefined)
       setDefaultHours(undefined)
     }
+    setEditBooking(undefined)
+    setModalOpen(true)
+  }
+
+  function handleSelectAvailableEmployee(employeeId: number, start: string, end: string) {
+    setDefaultEmployeeId(employeeId)
+    setDefaultStartDate(start)
+    setDefaultEndDate(end)
+    setDefaultHours(undefined)
     setEditBooking(undefined)
     setModalOpen(true)
   }
@@ -463,6 +474,11 @@ export default function Disposition() {
               {' '}({ganttSelection.workingDays} AT)
             </span>
           )}
+          {user?.role !== 'RESOURCE' && (
+            <button className="btn-secondary text-xs py-1" onClick={() => setAvailabilityModalOpen(true)}>
+              {t('employeeSearch.openButton')}
+            </button>
+          )}
           <button className="btn-primary" onClick={handleNewBooking}>
             {t('disposition.newBooking')}
           </button>
@@ -522,6 +538,13 @@ export default function Disposition() {
         onClose={() => setConflictsModalOpen(false)}
         conflicts={conflictBookings}
         onSelectBooking={booking => { setConflictsModalOpen(false); handleEditBooking(booking) }}
+      />
+      <AvailabilitySearchModal
+        isOpen={availabilityModalOpen}
+        onClose={() => setAvailabilityModalOpen(false)}
+        departmentIds={departmentIds}
+        initialRange={ganttSelection ? { start: ganttSelection.startDate, end: ganttSelection.endDate } : undefined}
+        onSelectEmployee={handleSelectAvailableEmployee}
       />
     </div>
   )

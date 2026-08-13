@@ -647,6 +647,26 @@ const lt = {
     hint: 'Pastaba:',
     hintText: 'Visos ataskaitos atsisiunčiamos kaip Excel failai (.xlsx) ir gali būti atidarytos tiesiogiai „Microsoft Excel“ programoje. Duomenys atspindi dabartinę duomenų bazės būseną eksportavimo metu.',
   },
+  employeeSearch: {
+    openButton: '🔍 Ieškoti laisvų darbuotojų',
+    title: 'Kas laisvas ir kvalifikuotas?',
+    skillLabel: 'Kvalifikacija',
+    allSkills: '– visos kvalifikacijos –',
+    colName: 'Vardas',
+    colDepartment: 'Skyrius',
+    colUtilization: 'Apkrova',
+    colAvailableHours: 'Laisvos val.',
+    colAbsenceDays: 'Nebuvimas',
+    colSkill: 'Kvalifikacija',
+    skillValid: 'galioja',
+    skillExpiring: 'baigiasi {{date}}',
+    skillExpired: 'baigėsi {{date}}',
+    skillNone: 'neįrodyta',
+    absenceDaysCount: '{{count}} d.',
+    noResults: 'Tinkamų darbuotojų nerasta.',
+    invalidRange: 'Pabaigos data turi būti vėlesnė už pradžios datą.',
+    createBooking: 'Sukurti užsakymą',
+  },
 } as const
 
 export default lt

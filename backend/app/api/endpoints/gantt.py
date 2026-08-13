@@ -85,6 +85,23 @@ class GanttData(BaseModel):
     holidays: List[PublicHolidayRead]
 
 
+# ─── Availability search models ───────────────────────────────────────────────
+
+class SkillStatus(str, enum.Enum):
+    NONE = "NONE"        # kein Skill-Filter aktiv, oder Mitarbeiter hat den Skill nicht
+    EXPIRED = "EXPIRED"  # Skill vorhanden, aber vor Zeitraumstart abgelaufen
+    EXPIRING = "EXPIRING"  # läuft während des Zeitraums ab
+    VALID = "VALID"
+
+
+class AvailableEmployee(BaseModel):
+    employee: EmployeeListRead
+    skill_status: SkillStatus
+    skill_valid_until: Optional[date] = None
+    absence_days_in_range: int
+    capacity: CapacityInfo
+
+
 # ─── Date helpers ─────────────────────────────────────────────────────────────
 
 def _working_days(start: date, end: date, holiday_set: set, extra_off_weekday: Optional[int] = None) -> int:
@@ -321,6 +338,54 @@ def compute_clashes_for_booking(
     return clashes
 
 
+# ─── Capacity helper (reused by get_gantt and the availability search) ───────
+
+def _capacity_for_employee(
+    emp: Employee,
+    emp_bookings: List[Booking],
+    emp_absences: list,
+    start: date,
+    end: date,
+    emp_holiday_set: set,
+    planning_settings,
+) -> tuple[CapacityInfo, int, int]:
+    """Verfügbare/gebuchte Stunden + Auslastung eines Mitarbeiters für einen
+    Zeitraum. Gibt zusätzlich available_days (0 = im gesamten Zeitraum
+    durchgehend abwesend) und absence_days zurück, die die Verfügbarkeitssuche
+    braucht."""
+    emp_working_days = _working_days(start, end, emp_holiday_set, emp.reduced_day_off)
+    absence_days = _absence_days_in_period(emp_absences, start, end, emp_holiday_set, emp.reduced_day_off)
+    available_days = max(0, emp_working_days - absence_days)
+    days_per_week = 4 if emp.reduced_day_off is not None else 5
+    daily_rate = emp.work_hours_per_week / days_per_week
+    available_hours = round(available_days * daily_rate, 1)
+
+    booked_hours = 0.0
+    productive_hours = 0.0
+    for b in emp_bookings:
+        b_start = max(b.start_date, start)
+        b_end = min(b.end_date, end)
+        b_days = _working_days(b_start, b_end, emp_holiday_set, emp.reduced_day_off)
+        b_hours = b.hours_per_day * b_days
+        booked_hours += b_hours
+        productivity_pct = (
+            planning_settings.site_productivity_pct if b.work_location == WorkLocation.SITE
+            else planning_settings.office_productivity_pct
+        )
+        productive_hours += b_hours * productivity_pct / 100
+    booked_hours = round(booked_hours, 1)
+    productive_hours = round(productive_hours, 1)
+
+    utilization_pct = round((booked_hours / available_hours * 100) if available_hours > 0 else 0, 1)
+
+    return CapacityInfo(
+        available_hours=available_hours,
+        booked_hours=booked_hours,
+        utilization_pct=utilization_pct,
+        productive_hours=productive_hours,
+    ), available_days, absence_days
+
+
 # ─── Gantt endpoint ──────────────────────────────────────────────────────────
 
 def _build_absence_read(a: Absence, mask: bool) -> AbsenceRead:
@@ -440,30 +505,7 @@ def get_gantt(
         )
 
         # Capacity calculation — accounts for a per-employee fixed day off (reduced full-time)
-        emp_working_days = _working_days(start, end, emp_holiday_set, emp.reduced_day_off)
-        absence_days = _absence_days_in_period(emp_absences, start, end, emp_holiday_set, emp.reduced_day_off)
-        available_days = max(0, emp_working_days - absence_days)
-        days_per_week = 4 if emp.reduced_day_off is not None else 5
-        daily_rate = emp.work_hours_per_week / days_per_week
-        available_hours = round(available_days * daily_rate, 1)
-
-        booked_hours = 0.0
-        productive_hours = 0.0
-        for b in emp_bookings:
-            b_start = max(b.start_date, start)
-            b_end = min(b.end_date, end)
-            b_days = _working_days(b_start, b_end, emp_holiday_set, emp.reduced_day_off)
-            b_hours = b.hours_per_day * b_days
-            booked_hours += b_hours
-            productivity_pct = (
-                planning_settings.site_productivity_pct if b.work_location == WorkLocation.SITE
-                else planning_settings.office_productivity_pct
-            )
-            productive_hours += b_hours * productivity_pct / 100
-        booked_hours = round(booked_hours, 1)
-        productive_hours = round(productive_hours, 1)
-
-        utilization_pct = round((booked_hours / available_hours * 100) if available_hours > 0 else 0, 1)
+        capacity, _, _ = _capacity_for_employee(emp, emp_bookings, emp_absences, start, end, emp_holiday_set, planning_settings)
 
         gantt_bookings = []
         for b in emp_bookings:
@@ -514,12 +556,97 @@ def get_gantt(
             employee=emp,
             bookings=gantt_bookings,
             absences=visible_absences,
-            capacity=CapacityInfo(
-                available_hours=available_hours,
-                booked_hours=booked_hours,
-                utilization_pct=utilization_pct,
-                productive_hours=productive_hours,
-            ),
+            capacity=capacity,
         ))
 
     return GanttData(rows=rows, holidays=national_holidays)
+
+
+# ─── Availability search ──────────────────────────────────────────────────────
+# "Wer ist frei und qualifiziert?" — Suche über dieselben Daten, die der
+# Gantt-Chart pro Mitarbeiter anzeigt, statt dass Planer manuell durchscrollen
+# müssen. Kein Rollen-Gate: get_gantt selbst hat auch keins, und dieser
+# Endpoint gibt strikt weniger preis (kein AbsenceRead, keine Buchungsdetails).
+
+@router.get("/availability", response_model=List[AvailableEmployee])
+def search_availability(
+    start: date,
+    end: date,
+    skill_id: Optional[int] = None,
+    department_ids: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: Employee = Depends(get_current_user),
+):
+    emp_query = (
+        db.query(Employee)
+        .options(
+            joinedload(Employee.department),
+            joinedload(Employee.location),
+            joinedload(Employee.skills),
+            joinedload(Employee.absences),
+        )
+        .filter(Employee.is_active == True)
+    )
+    if department_ids:
+        ids = [int(x) for x in department_ids.split(",") if x]
+        emp_query = emp_query.filter(Employee.department_id.in_(ids))
+    employees = emp_query.order_by(Employee.last_name, Employee.first_name).all()
+    emp_id_set = {emp.id for emp in employees}
+
+    all_bookings = (
+        db.query(Booking)
+        .filter(Booking.end_date >= start, Booking.start_date <= end)
+        .all()
+    )
+    bookings_by_employee: dict = {emp.id: [] for emp in employees}
+    for b in all_bookings:
+        if b.employee_id and b.employee_id in emp_id_set:
+            bookings_by_employee[b.employee_id].append(b)
+
+    all_holidays = (
+        db.query(PublicHoliday)
+        .filter(PublicHoliday.date >= start, PublicHoliday.date <= end)
+        .all()
+    )
+    national_holiday_set = {h.date for h in all_holidays if h.state_code is None}
+
+    planning_settings = get_or_create_planning_settings(db)
+
+    results: List[AvailableEmployee] = []
+    for emp in employees:
+        emp_bookings = bookings_by_employee[emp.id]
+        emp_absences = list(emp.absences)
+
+        emp_holiday_set = national_holiday_set | (
+            {h.date for h in all_holidays if h.state_code == emp.german_state} if emp.german_state else set()
+        )
+
+        capacity, available_days, absence_days = _capacity_for_employee(
+            emp, emp_bookings, emp_absences, start, end, emp_holiday_set, planning_settings,
+        )
+        if available_days == 0:
+            continue  # im gesamten angefragten Zeitraum durchgehend abwesend
+
+        skill_status = SkillStatus.NONE
+        skill_valid_until: Optional[date] = None
+        if skill_id is not None:
+            emp_skill = next((es for es in emp.skills if es.skill_id == skill_id), None)
+            if emp_skill is not None:
+                skill_valid_until = emp_skill.valid_until
+                if emp_skill.valid_until is not None and emp_skill.valid_until < start:
+                    skill_status = SkillStatus.EXPIRED
+                elif emp_skill.valid_until is not None and emp_skill.valid_until < end:
+                    skill_status = SkillStatus.EXPIRING
+                else:
+                    skill_status = SkillStatus.VALID
+
+        results.append(AvailableEmployee(
+            employee=emp,
+            skill_status=skill_status,
+            skill_valid_until=skill_valid_until,
+            absence_days_in_range=absence_days,
+            capacity=capacity,
+        ))
+
+    results.sort(key=lambda r: r.capacity.utilization_pct)
+    return results

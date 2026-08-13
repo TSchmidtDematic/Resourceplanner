@@ -304,6 +304,16 @@ export interface GanttData {
   holidays: PublicHoliday[]
 }
 
+export type SkillStatus = 'NONE' | 'EXPIRED' | 'EXPIRING' | 'VALID'
+
+export interface AvailableEmployee {
+  employee: EmployeeList
+  skill_status: SkillStatus
+  skill_valid_until: string | null
+  absence_days_in_range: number
+  capacity: CapacityInfo
+}
+
 export interface DashboardStats {
   total_employees: number
   active_projects: number
