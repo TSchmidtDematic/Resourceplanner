@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { equipmentApi, projectApi } from '../api/endpoints'
@@ -102,25 +102,35 @@ export default function Equipment() {
   const today = new Date()
   const WARNING_DAYS = 30
 
+  // "warning=1" kommt vom Dashboard-Kachel-Link ("Ausrüstungs-Warnungen") —
+  // filtert direkt auf fällige/überfällige Prüfungen vor.
+  const [searchParams] = useSearchParams()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<EquipmentStatus | ''>('')
   const [projectFilter, setProjectFilter] = useState<'' | 'UNASSIGNED' | number>('')
+  const [warningOnly, setWarningOnly] = useState(searchParams.get('warning') === '1')
 
   const typeOptions = Array.from(
     new Set(equipment.map(eq => eq.equipment_type).filter((v): v is string => !!v))
   ).sort()
 
-  const hasActiveFilter = search !== '' || typeFilter !== '' || statusFilter !== '' || projectFilter !== ''
+  const hasActiveFilter = search !== '' || typeFilter !== '' || statusFilter !== '' || projectFilter !== '' || warningOnly
 
   function resetFilters() {
     setSearch('')
     setTypeFilter('')
     setStatusFilter('')
     setProjectFilter('')
+    setWarningOnly(false)
   }
 
   const searchTerm = search.trim().toLowerCase()
+
+  function isDueForInspection(eq: EquipmentT): boolean {
+    if (!eq.next_inspection_date) return false
+    return differenceInDays(parseISO(eq.next_inspection_date), today) <= WARNING_DAYS
+  }
 
   const filteredEquipment = equipment.filter(eq => {
     if (searchTerm && !eq.name.toLowerCase().includes(searchTerm) && !(eq.serial_number ?? '').toLowerCase().includes(searchTerm)) return false
@@ -128,6 +138,7 @@ export default function Equipment() {
     if (statusFilter && eq.status !== statusFilter) return false
     if (projectFilter === 'UNASSIGNED' && eq.assigned_project_id) return false
     if (typeof projectFilter === 'number' && eq.assigned_project_id !== projectFilter) return false
+    if (warningOnly && !isDueForInspection(eq)) return false
     return true
   })
 
@@ -229,6 +240,15 @@ export default function Equipment() {
             ))}
           </select>
         </div>
+        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 hc:text-white pb-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={warningOnly}
+            onChange={e => setWarningOnly(e.target.checked)}
+            className="accent-blue-600"
+          />
+          {t('equipment.filterWarningOnly')}
+        </label>
         {hasActiveFilter && (
           <button className="btn-secondary" onClick={resetFilters}>
             {t('equipment.resetFilters')}

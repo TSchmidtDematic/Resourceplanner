@@ -1,8 +1,8 @@
 import { useState, Fragment } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { projectApi, masterApi, bookingApi } from '../api/endpoints'
+import { projectApi, masterApi, bookingApi, dashboardApi } from '../api/endpoints'
 import { ProjectStatusBadge, BookingTypeBadge } from '../components/shared/StatusBadge'
 import AssignmentWarningModal from '../components/shared/AssignmentWarningModal'
 import BookingModal from '../components/gantt/BookingModal'
@@ -30,6 +30,36 @@ export default function Projects() {
   const [showForm, setShowForm] = useState(false)
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | ''>('')
   const [search, setSearch] = useState('')
+
+  // "filter=over_budget"/"over_schedule" kommt vom Dashboard-Kachel-Link —
+  // Budget-/Terminüberschreitung sind nur über die KPI-Abfrage bekannt
+  // (nicht Teil der normalen Projektliste), daher nur bei Bedarf nachladen.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [kpiFilter, setKpiFilter] = useState<'' | 'over_budget' | 'over_schedule'>(() => {
+    const f = searchParams.get('filter')
+    return f === 'over_budget' || f === 'over_schedule' ? f : ''
+  })
+  const { data: kpisForFilter = [] } = useQuery({
+    queryKey: ['dashboard-project-kpis'],
+    queryFn: dashboardApi.getProjectKpis,
+    enabled: kpiFilter !== '',
+  })
+  const kpiFilteredIds = kpiFilter
+    ? new Set(
+        kpisForFilter
+          .filter(k => (kpiFilter === 'over_budget' ? k.is_over_budget : k.is_over_schedule))
+          .map(k => k.id)
+      )
+    : null
+
+  function clearKpiFilter() {
+    setKpiFilter('')
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.delete('filter')
+      return next
+    }, { replace: true })
+  }
   const [warningModalOpen, setWarningModalOpen] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set())
   const [editBooking, setEditBooking] = useState<Booking | undefined>()
@@ -55,11 +85,11 @@ export default function Projects() {
   })
 
   const searchTerm = search.trim().toLowerCase()
-  const filteredProjects = searchTerm
-    ? projects.filter(p =>
-        p.name.toLowerCase().includes(searchTerm) || p.project_number.toLowerCase().includes(searchTerm)
-      )
-    : projects
+  const filteredProjects = projects
+    .filter(p =>
+      !searchTerm || p.name.toLowerCase().includes(searchTerm) || p.project_number.toLowerCase().includes(searchTerm)
+    )
+    .filter(p => !kpiFilteredIds || kpiFilteredIds.has(p.id))
   const warningProjects = projects.filter(needsAssignmentWarning)
   const warningCount = warningProjects.length
   const { data: machineTypes = [] } = useQuery({
@@ -211,6 +241,16 @@ export default function Projects() {
             </button>
           ))}
         </div>
+        {kpiFilter && (
+          <button
+            type="button"
+            onClick={clearKpiFilter}
+            className="badge-red text-xs hover:bg-red-200 dark:hover:bg-red-900/60 hc:hover:bg-gray-900 transition-colors cursor-pointer"
+            title={t('projects.clearKpiFilterHint')}
+          >
+            {kpiFilter === 'over_budget' ? t('dashboard.projectsOverBudget') : t('dashboard.projectsOverSchedule')} ×
+          </button>
+        )}
       </div>
 
       {isLoading ? (

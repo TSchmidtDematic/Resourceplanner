@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   ComposedChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -55,13 +56,14 @@ export default function Dashboard() {
       <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white mb-6">{t('dashboard.title')}</h2>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-        <StatCard label={t('dashboard.activeEmployees')} value={data?.total_employees ?? 0} icon="👷" color="blue" />
-        <StatCard label={t('dashboard.activeProjects')} value={data?.active_projects ?? 0} icon="🏗️" color="green" />
+        <StatCard label={t('dashboard.activeEmployees')} value={data?.total_employees ?? 0} icon="👷" color="blue" to="/employees" />
+        <StatCard label={t('dashboard.activeProjects')} value={data?.active_projects ?? 0} icon="🏗️" color="green" to="/projects" />
         <StatCard
           label={t('dashboard.equipmentWarnings')}
           value={data?.equipment_warnings.length ?? 0}
           icon="⚠️"
           color={data?.equipment_warnings.length ? 'red' : 'gray'}
+          to="/equipment?warning=1"
         />
       </div>
 
@@ -71,18 +73,21 @@ export default function Dashboard() {
           value={overBudgetCount}
           icon="💸"
           color={overBudgetCount ? 'red' : 'gray'}
+          to="/projects?filter=over_budget"
         />
         <StatCard
           label={t('dashboard.projectsOverSchedule')}
           value={overScheduleCount}
           icon="📅"
           color={overScheduleCount ? 'yellow' : 'gray'}
+          to="/projects?filter=over_schedule"
         />
         <StatCard
           label={t('dashboard.capacityWarning')}
           value={futureOverloadedDepts.size}
           icon="🔮"
           color={futureOverloadedDepts.size ? 'yellow' : 'gray'}
+          to="/disposition"
         />
       </div>
 
@@ -528,7 +533,7 @@ function UtilizationTooltip({ active, label, data, colorFor, tooltipBg, tooltipB
   )
 }
 
-function StatCard({ label, value, icon, color }: { label: string; value: number; icon: string; color: string }) {
+function StatCard({ label, value, icon, color, to }: { label: string; value: number; icon: string; color: string; to?: string }) {
   const colorMap: Record<string, string> = {
     blue: 'bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800 hc:bg-black hc:border-2 hc:border-blue-400',
     green: 'bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800 hc:bg-black hc:border-2 hc:border-green-400',
@@ -536,13 +541,18 @@ function StatCard({ label, value, icon, color }: { label: string; value: number;
     yellow: 'bg-yellow-50 border-yellow-200 dark:bg-yellow-950/30 dark:border-yellow-800 hc:bg-black hc:border-2 hc:border-yellow-400',
     gray: 'bg-gray-50 border-gray-200 dark:bg-gray-800 dark:border-gray-700 hc:bg-black hc:border-2 hc:border-white',
   }
-  return (
-    <div className={`rounded-xl border p-5 ${colorMap[color]}`}>
+  const content = (
+    <>
       <div className="flex items-center gap-3 mb-2">
         <span className="text-2xl">{icon}</span>
         <span className="text-3xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">{value}</span>
       </div>
       <p className="text-sm text-gray-600 dark:text-gray-400 hc:text-gray-200">{label}</p>
-    </div>
+    </>
   )
+  const className = `block rounded-xl border p-5 ${colorMap[color]}${to ? ' transition-transform hover:-translate-y-0.5 hover:shadow-md cursor-pointer' : ''}`
+  if (to) {
+    return <Link to={to} className={className}>{content}</Link>
+  }
+  return <div className={className}>{content}</div>
 }
