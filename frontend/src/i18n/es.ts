@@ -338,7 +338,7 @@ const es = {
     equipmentUnassign: 'Quitar',
   },
   changeRequests: {
-    title: 'Violence Requests / Change Requests (VR/CR)',
+    title: 'Variance Requests / Change Requests (VR/CR)',
     addButton: '+ Añadir VR/CR',
     formTitle: 'Nueva entrada VR/CR',
     number: 'Número',

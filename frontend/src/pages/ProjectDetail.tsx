@@ -203,7 +203,7 @@ export default function ProjectDetail() {
     })
   }
 
-  // ─── VR/CR (Violence Request / Change Request) ───────────────────────────
+  // ─── VR/CR (Variance Request / Change Request) ───────────────────────────
   interface CrForm {
     psp_element_id: number | ''
     type: ChangeRequestType

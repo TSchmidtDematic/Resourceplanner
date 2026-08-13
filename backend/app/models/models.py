@@ -325,7 +325,7 @@ class ChangeRequestType(str, enum.Enum):
 
 
 class ChangeRequest(Base):
-    """Violence Request (VR) / Change Request (CR) — Zusatzaufwand, der während der
+    """Variance Request (VR) / Change Request (CR) — Zusatzaufwand, der während der
     Inbetriebnahme entsteht (fehlerhafte Vorbedingungen auf der Baustelle) oder vom
     Kunden gewünscht wird. Number/vr_number referenzieren ein unternehmensweites
     Dokument außerhalb des Tools und sind daher manuelle Freitextfelder, keine

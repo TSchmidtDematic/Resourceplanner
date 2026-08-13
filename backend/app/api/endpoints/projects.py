@@ -173,7 +173,7 @@ def delete_psp(
     db.commit()
 
 
-# ─── VR/CR (Violence Request / Change Request) ────────────────────────────────
+# ─── VR/CR (Variance Request / Change Request) ────────────────────────────────
 
 def _check_psp_belongs_to_project(psp_element_id: int, project_id: int, db: Session) -> None:
     psp = db.get(PSPElement, psp_element_id)

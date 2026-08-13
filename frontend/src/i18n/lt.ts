@@ -338,7 +338,7 @@ const lt = {
     equipmentUnassign: 'Pašalinti',
   },
   changeRequests: {
-    title: 'Violence Requests / Change Requests (VR/CR)',
+    title: 'Variance Requests / Change Requests (VR/CR)',
     addButton: '+ Pridėti VR/CR',
     formTitle: 'Naujas VR/CR įrašas',
     number: 'Numeris',
