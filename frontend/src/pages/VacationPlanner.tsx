@@ -136,6 +136,11 @@ export default function VacationPlanner() {
   // das Bearbeiten geht ausschließlich per Doppelklick auf.
   const [dragState, setDragState] = useState<DragState | null>(null)
   const draggingRef = useRef(false)
+  // Hält den aktuellen dragState für den window-"mouseup"-Listener bereit, ohne
+  // dass der Listener bei jeder Mausbewegung (jede dragState-Änderung während
+  // des Drags) ab-/neu registriert werden muss — siehe Effekt weiter unten.
+  const dragStateRef = useRef<DragState | null>(null)
+  useEffect(() => { dragStateRef.current = dragState }, [dragState])
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editAbsence, setEditAbsence] = useState<Absence | undefined>()
@@ -197,6 +202,7 @@ export default function VacationPlanner() {
 
   useEffect(() => {
     function onMouseUp() {
+      const dragState = dragStateRef.current
       if (draggingRef.current && dragState) {
         const delta = differenceInCalendarDays(parseISO(dragState.currentDate), parseISO(dragState.anchorDate))
         if (dragState.mode === 'move' && dragState.absenceId != null) {
@@ -236,7 +242,7 @@ export default function VacationPlanner() {
     window.addEventListener('mouseup', onMouseUp)
     return () => window.removeEventListener('mouseup', onMouseUp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dragState])
+  }, [])
 
   // Vorschau der neuen Position/Länge während des Verschiebens oder Verlängerns
   const preview = dragState && dragState.mode !== 'create'
