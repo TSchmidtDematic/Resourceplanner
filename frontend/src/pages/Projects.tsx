@@ -79,9 +79,18 @@ export default function Projects() {
     })
   }
 
+  // include_archived: true holt immer alles — Archiv-/Aktiv-Umschaltung passiert
+  // client-seitig (viewMode), damit kein Refetch beim Umschalten nötig ist.
   const { data: projects = [], isLoading } = useQuery({
-    queryKey: ['projects', statusFilter],
-    queryFn: () => projectApi.list(statusFilter ? { status: statusFilter } : undefined),
+    queryKey: ['projects', statusFilter, 'all'],
+    queryFn: () => projectApi.list({ ...(statusFilter ? { status: statusFilter } : {}), include_archived: true }),
+  })
+
+  const [viewMode, setViewMode] = useState<'active' | 'archive'>('active')
+  const archiveMutation = useMutation({
+    mutationFn: ({ id, archived }: { id: number; archived: boolean }) => projectApi.update(id, { is_archived: archived }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   type SortKey = 'number' | 'name' | 'client' | 'machineType' | 'start' | 'status'
@@ -100,6 +109,7 @@ export default function Projects() {
 
   const searchTerm = search.trim().toLowerCase()
   const filteredProjects = projects
+    .filter(p => (viewMode === 'archive' ? p.is_archived : !p.is_archived))
     .filter(p =>
       !searchTerm || p.name.toLowerCase().includes(searchTerm) || p.project_number.toLowerCase().includes(searchTerm)
     )
@@ -128,7 +138,7 @@ export default function Projects() {
       }
       return sortDir === 'asc' ? cmp : -cmp
     })
-  const warningProjects = projects.filter(needsAssignmentWarning)
+  const warningProjects = projects.filter(p => !p.is_archived && needsAssignmentWarning(p))
   const warningCount = warningProjects.length
   const { data: machineTypes = [] } = useQuery({
     queryKey: ['machine-types'],
@@ -279,6 +289,21 @@ export default function Projects() {
             </button>
           ))}
         </div>
+        <div className="flex rounded-lg border border-gray-300 dark:border-gray-600 hc:border-2 hc:border-white overflow-hidden">
+          {(['active', 'archive'] as const).map(m => (
+            <button
+              key={m}
+              onClick={() => setViewMode(m)}
+              className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                viewMode === m
+                  ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black'
+                  : 'bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 hc:bg-black hc:text-white hc:hover:bg-gray-800'
+              }`}
+            >
+              {m === 'active' ? t('projects.viewActive') : `📦 ${t('projects.viewArchive')}`}
+            </button>
+          ))}
+        </div>
         {kpiFilter && (
           <button
             type="button"
@@ -335,6 +360,7 @@ export default function Projects() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
                         <ProjectStatusBadge status={p.status} />
+                        {p.is_archived && <span className="badge-gray text-xs">📦 {t('projects.archived')}</span>}
                         {needsAssignmentWarning(p) && (
                           <span
                             className="text-amber-500 dark:text-amber-400 hc:text-amber-300 cursor-help"
@@ -343,10 +369,19 @@ export default function Projects() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       <Link to={`/projects/${p.id}`} className="text-blue-600 dark:text-blue-400 hc:text-blue-300 hover:underline">
                         {t('common.details')}
                       </Link>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => archiveMutation.mutate({ id: p.id, archived: !p.is_archived })}
+                          className="text-gray-500 dark:text-gray-400 hc:text-gray-300 hover:underline ml-4"
+                        >
+                          {p.is_archived ? t('projects.unarchive') : t('projects.archive')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                   {expandedIds.has(p.id) && (

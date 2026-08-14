@@ -337,6 +337,12 @@ export default function ProjectDetail() {
     onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
   })
 
+  const archiveMutation = useMutation({
+    mutationFn: (archived: boolean) => projectApi.update(projectId, { is_archived: archived }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
+    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+  })
+
   const updateMutation = useMutation({
     mutationFn: (d: EditForm) => projectApi.update(projectId, {
       ...d,
@@ -399,8 +405,16 @@ export default function ProjectDetail() {
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">{project.name}</h2>
         <span className="font-mono text-gray-500 dark:text-gray-400 hc:text-gray-300 text-sm">{project.project_number}</span>
         <ProjectStatusBadge status={project.status} />
+        {project.is_archived && <span className="badge-gray text-xs">📦 {t('projects.archived')}</span>}
         {canEdit && (
           <div className="ml-auto flex items-center gap-3">
+            <button
+              className="btn-secondary"
+              onClick={() => archiveMutation.mutate(!project.is_archived)}
+              disabled={archiveMutation.isPending}
+            >
+              {project.is_archived ? `📤 ${t('projects.unarchive')}` : `📦 ${t('projects.archive')}`}
+            </button>
             <button
               className="btn-secondary"
               onClick={() => setNotifyModalOpen(true)}

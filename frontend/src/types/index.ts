@@ -183,6 +183,7 @@ export interface ProjectList {
   status: ProjectStatus
   machine_type?: MachineType
   has_assigned_employee: boolean
+  is_archived: boolean
 }
 
 export interface Project extends ProjectList {

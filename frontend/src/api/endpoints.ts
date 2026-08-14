@@ -109,7 +109,7 @@ export const equipmentApi = {
 // ─── Projects ────────────────────────────────────────────────────────────────
 
 export const projectApi = {
-  list: (params?: { status?: string }) =>
+  list: (params?: { status?: string; include_archived?: boolean }) =>
     api.get<ProjectList[]>('/projects/', { params }).then(r => r.data),
   get: (id: number) => api.get<Project>(`/projects/${id}`).then(r => r.data),
   create: (d: Omit<Project, 'id' | 'created_at' | 'psp_elements' | 'machine_type'>) =>
