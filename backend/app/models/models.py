@@ -297,6 +297,10 @@ class Project(Base):
     notes = Column(Text)
     created_at = Column(DateTime, default=datetime.utcnow)
     created_by_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    # Unabhängig vom Status manuell setzbar — blendet das Projekt aus Listen/
+    # Dropdowns aus (Disposition, Buchungsauswahl, Ausrüstungszuordnung), ohne
+    # es zu löschen. Historie (Buchungen, PSP-Elemente, VR/CR) bleibt erhalten.
+    is_archived = Column(Boolean, nullable=False, default=False)
 
     machine_type = relationship("MachineType", back_populates="projects")
     load_handling_device = relationship("LoadHandlingDevice")

@@ -100,6 +100,10 @@ _add_column("departments", "hourly_rate FLOAT")
 # Welche Abteilung den Stundensatz eines VR/CR-Eintrags vorbelegt hat
 _add_column("change_requests", "department_id INTEGER")
 
+# Projekte manuell archivierbar (unabhängig vom Status), blendet sie aus
+# Listen/Dropdowns aus statt sie zu löschen
+_add_column("projects", "is_archived BOOLEAN DEFAULT 0")
+
 # Seed default PSP-Nummernschema (nur beim allerersten Start, solange leer)
 with SessionLocal() as _session:
     if _session.query(PSPTemplate).count() == 0:

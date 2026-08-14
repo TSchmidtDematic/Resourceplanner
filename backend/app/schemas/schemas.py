@@ -320,6 +320,7 @@ class ProjectBase(BaseModel):
     status: ProjectStatus = ProjectStatus.PLANNING
     weekend_work_allowed: bool = False
     notes: Optional[str] = None
+    is_archived: bool = False
 
 class ProjectCreate(ProjectBase):
     pass
@@ -338,6 +339,7 @@ class ProjectUpdate(BaseModel):
     status: Optional[ProjectStatus] = None
     weekend_work_allowed: Optional[bool] = None
     notes: Optional[str] = None
+    is_archived: Optional[bool] = None
 
 class ProjectRead(ProjectBase):
     id: int
@@ -358,6 +360,7 @@ class ProjectListRead(BaseModel):
     status: ProjectStatus
     machine_type: Optional[MachineTypeRead] = None
     has_assigned_employee: bool = False
+    is_archived: bool = False
     model_config = {"from_attributes": True}
 
 

@@ -43,12 +43,15 @@ def _generate_psp_elements(project: Project, db: Session) -> List[PSPElement]:
 @router.get("/", response_model=List[ProjectListRead])
 def list_projects(
     status: Optional[ProjectStatus] = None,
+    include_archived: bool = False,
     db: Session = Depends(get_db),
 ):
     sync_completed_projects(db)
     q = db.query(Project).options(joinedload(Project.machine_type))
     if status:
         q = q.filter(Project.status == status)
+    if not include_archived:
+        q = q.filter(Project.is_archived.is_(False))
     projects = q.order_by(Project.start_date.desc().nullslast(), Project.project_number).all()
 
     assigned_project_ids = {
