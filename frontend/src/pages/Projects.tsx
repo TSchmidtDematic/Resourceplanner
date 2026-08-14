@@ -84,12 +84,50 @@ export default function Projects() {
     queryFn: () => projectApi.list(statusFilter ? { status: statusFilter } : undefined),
   })
 
+  type SortKey = 'number' | 'name' | 'client' | 'machineType' | 'start' | 'status'
+  const [sortKey, setSortKey] = useState<SortKey>('number')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
+    else { setSortKey(key); setSortDir('asc') }
+  }
+
+  function sortIndicator(key: SortKey) {
+    if (sortKey !== key) return null
+    return <span className="ml-1">{sortDir === 'asc' ? '▲' : '▼'}</span>
+  }
+
   const searchTerm = search.trim().toLowerCase()
   const filteredProjects = projects
     .filter(p =>
       !searchTerm || p.name.toLowerCase().includes(searchTerm) || p.project_number.toLowerCase().includes(searchTerm)
     )
     .filter(p => !kpiFilteredIds || kpiFilteredIds.has(p.id))
+    .sort((a, b) => {
+      let cmp = 0
+      switch (sortKey) {
+        case 'number':
+          cmp = a.project_number.localeCompare(b.project_number)
+          break
+        case 'name':
+          cmp = a.name.localeCompare(b.name)
+          break
+        case 'client':
+          cmp = (a.client_name ?? '').localeCompare(b.client_name ?? '')
+          break
+        case 'machineType':
+          cmp = (a.machine_type?.model_code ?? '').localeCompare(b.machine_type?.model_code ?? '')
+          break
+        case 'start':
+          cmp = (a.start_date ?? '').localeCompare(b.start_date ?? '')
+          break
+        case 'status':
+          cmp = t(`enums.projectStatus.${a.status}`).localeCompare(t(`enums.projectStatus.${b.status}`))
+          break
+      }
+      return sortDir === 'asc' ? cmp : -cmp
+    })
   const warningProjects = projects.filter(needsAssignmentWarning)
   const warningCount = warningProjects.length
   const { data: machineTypes = [] } = useQuery({
@@ -260,12 +298,12 @@ export default function Projects() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.projectNumber')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.name')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.client')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.machineType')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('common.from')} / {t('common.to')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.status')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('number')}>{t('projects.projectNumber')}{sortIndicator('number')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('name')}>{t('projects.name')}{sortIndicator('name')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('client')}>{t('projects.client')}{sortIndicator('client')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('machineType')}>{t('projects.machineType')}{sortIndicator('machineType')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('start')}>{t('common.from')} / {t('common.to')}{sortIndicator('start')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('status')}>{t('projects.status')}{sortIndicator('status')}</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
