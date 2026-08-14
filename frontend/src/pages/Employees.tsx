@@ -50,6 +50,72 @@ export default function Employees() {
   const { data: departments = [] } = useQuery({ queryKey: ['departments'], queryFn: masterApi.getDepartments })
   const { data: locations = [] } = useQuery({ queryKey: ['locations'], queryFn: masterApi.getLocations })
 
+  const [search, setSearch] = useState('')
+  const [departmentFilter, setDepartmentFilter] = useState<number | ''>('')
+  const [locationFilter, setLocationFilter] = useState<number | ''>('')
+  const [roleFilter, setRoleFilter] = useState<UserRole | ''>('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('')
+  type SortKey = 'name' | 'department' | 'location' | 'role' | 'hours' | 'status'
+  const [sortKey, setSortKey] = useState<SortKey>('name')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+
+  const hasActiveFilter = search !== '' || departmentFilter !== '' || locationFilter !== '' || roleFilter !== '' || statusFilter !== ''
+
+  function resetFilters() {
+    setSearch('')
+    setDepartmentFilter('')
+    setLocationFilter('')
+    setRoleFilter('')
+    setStatusFilter('')
+  }
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
+    else { setSortKey(key); setSortDir('asc') }
+  }
+
+  function sortIndicator(key: SortKey) {
+    if (sortKey !== key) return null
+    return <span className="ml-1">{sortDir === 'asc' ? '▲' : '▼'}</span>
+  }
+
+  const searchTerm = search.trim().toLowerCase()
+
+  const filteredEmployees = employees
+    .filter((emp: EmployeeList) => {
+      if (searchTerm && !`${emp.last_name} ${emp.first_name} ${emp.email}`.toLowerCase().includes(searchTerm)) return false
+      if (departmentFilter && emp.department?.id !== departmentFilter) return false
+      if (locationFilter && emp.location?.id !== locationFilter) return false
+      if (roleFilter && emp.role !== roleFilter) return false
+      if (statusFilter === 'active' && !emp.is_active) return false
+      if (statusFilter === 'inactive' && emp.is_active) return false
+      return true
+    })
+    .sort((a: EmployeeList, b: EmployeeList) => {
+      let cmp = 0
+      switch (sortKey) {
+        case 'name':
+          cmp = `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`)
+          break
+        case 'department':
+          cmp = (a.department ? localizedName(a.department, i18n.language) : '').localeCompare(b.department ? localizedName(b.department, i18n.language) : '')
+          break
+        case 'location':
+          cmp = (a.location ? localizedName(a.location, i18n.language) : '').localeCompare(b.location ? localizedName(b.location, i18n.language) : '')
+          break
+        case 'role':
+          cmp = t(`enums.role.${a.role}`).localeCompare(t(`enums.role.${b.role}`))
+          break
+        case 'hours':
+          cmp = a.work_hours_per_week - b.work_hours_per_week
+          break
+        case 'status':
+          cmp = a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1
+          break
+      }
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+
   const createMutation = useMutation({
     mutationFn: employeeApi.create,
     onSuccess: () => {
@@ -222,6 +288,64 @@ export default function Employees() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-end gap-3 mb-4">
+        <div>
+          <label className="label">{t('employees.searchLabel')}</label>
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={t('employees.searchPlaceholder')}
+            className="input max-w-xs"
+          />
+        </div>
+        <div>
+          <label className="label">{t('employees.department')}</label>
+          <select className="input" value={departmentFilter} onChange={e => setDepartmentFilter(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">{t('employees.filterAll')}</option>
+            {departments.map(d => <option key={d.id} value={d.id}>{localizedName(d, i18n.language)}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label">{t('employees.location')}</label>
+          <select className="input" value={locationFilter} onChange={e => setLocationFilter(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">{t('employees.filterAll')}</option>
+            {locations.map(l => <option key={l.id} value={l.id}>{localizedName(l, i18n.language)}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label">{t('employees.role')}</label>
+          <select className="input" value={roleFilter} onChange={e => setRoleFilter(e.target.value as UserRole | '')}>
+            <option value="">{t('employees.filterAll')}</option>
+            <option value="ADMIN">{t('enums.role.ADMIN')}</option>
+            <option value="PLANNER">{t('enums.role.PLANNER')}</option>
+            <option value="RESOURCE">{t('enums.role.RESOURCE')}</option>
+          </select>
+        </div>
+        <div>
+          <label className="label">{t('projects.status')}</label>
+          <div className="flex rounded-lg border border-gray-300 dark:border-gray-600 hc:border-2 hc:border-white overflow-hidden">
+            {(['', 'active', 'inactive'] as const).map(s => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatusFilter(s)}
+                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                  statusFilter === s
+                    ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black'
+                    : 'bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 hc:bg-black hc:text-white hc:hover:bg-gray-800'
+                }`}
+              >
+                {s === '' ? t('employees.filterAll') : s === 'active' ? t('employees.filterActive') : t('employees.filterInactive')}
+              </button>
+            ))}
+          </div>
+        </div>
+        {hasActiveFilter && (
+          <button className="btn-secondary" onClick={resetFilters}>{t('employees.resetFilters')}</button>
+        )}
+      </div>
+
       {isLoading ? (
         <div className="text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</div>
       ) : (
@@ -229,17 +353,17 @@ export default function Employees() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('common.name')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('employees.department')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('employees.location')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('employees.role')}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">h/{t('common.from').slice(0,1)}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('projects.status')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('name')}>{t('common.name')}{sortIndicator('name')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('department')}>{t('employees.department')}{sortIndicator('department')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('location')}>{t('employees.location')}{sortIndicator('location')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('role')}>{t('employees.role')}{sortIndicator('role')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('hours')}>h/{t('common.from').slice(0,1)}{sortIndicator('hours')}</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-700 dark:text-gray-300 hc:text-white cursor-pointer select-none" onClick={() => toggleSort('status')}>{t('projects.status')}{sortIndicator('status')}</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {employees.map((emp: EmployeeList) => (
+              {filteredEmployees.map((emp: EmployeeList) => (
                 <tr key={emp.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 hc:hover:bg-gray-800">
                   <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100 hc:text-white">
                     <Link to={`/employees/${emp.id}`} className="hover:text-blue-600 dark:hover:text-blue-400 hc:hover:text-blue-300">
@@ -298,8 +422,10 @@ export default function Employees() {
               ))}
             </tbody>
           </table>
-          {employees.length === 0 && (
-            <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('employees.noResults')}</div>
+          {filteredEmployees.length === 0 && (
+            <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400 hc:text-gray-200">
+              {employees.length === 0 ? t('employees.noResults') : t('employees.noFilterResults')}
+            </div>
           )}
         </div>
       )}
