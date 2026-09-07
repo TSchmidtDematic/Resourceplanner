@@ -1,0 +1,10 @@
+__pycache__/
+**/__pycache__/
+*.pyc
+*.db
+*.db-journal
+.env
+.runtime_secret_key
+tests/
+.pytest_cache/
+.coverage

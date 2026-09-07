@@ -1,10 +1,9 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 
 from app.core.config import settings
-from app.db.database import Base, engine, get_db, SessionLocal
+from app.core.migrations import run_migrations
+from app.db.database import get_db, SessionLocal
 from app.core.deps import get_current_user
 from app.models.models import PSPTemplate, MachineCategory
 from app.api.endpoints import (
@@ -12,97 +11,12 @@ from app.api.endpoints import (
     dashboard, bookings, gantt, absences, holidays, school_holidays, auth, reports, backup,
 )
 
-Base.metadata.create_all(bind=engine)
-
-
-def _add_column(table: str, column_ddl: str) -> bool:
-    """Fügt per ALTER TABLE eine Spalte hinzu, falls sie noch fehlt (einfache
-    Alternative zu echten Migrationen für dieses kleine SQLite-Tool).
-    Gibt True zurück, wenn die Spalte neu angelegt wurde. Nur den erwarteten
-    "Spalte existiert bereits"-Fehler abfangen — alle anderen Fehler (z. B.
-    Tabelle fehlt, Tippfehler in der DDL) sollen den Start sichtbar
-    fehlschlagen lassen statt sie stillschweigend zu verschlucken."""
-    with engine.connect() as conn:
-        try:
-            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column_ddl}"))
-            conn.commit()
-            return True
-        except OperationalError as e:
-            if "duplicate column name" in str(e).lower():
-                return False
-            raise
-
-
-_add_column("employees", "password_hash VARCHAR(200)")
-
-# Replace travel_start_date/travel_end_date with travel_out/travel_back booleans
-_add_column("bookings", "travel_out BOOLEAN DEFAULT 0")
-_add_column("bookings", "travel_back BOOLEAN DEFAULT 0")
-
-# Replace commissioning_hours_per_day with hours_per_day + add reduced_day_off
-if _add_column("employees", "hours_per_day FLOAT DEFAULT 10.0"):
-    with engine.connect() as conn:
-        conn.execute(text(
-            "UPDATE employees SET hours_per_day = commissioning_hours_per_day "
-            "WHERE commissioning_hours_per_day IS NOT NULL"
-        ))
-        conn.commit()
-_add_column("employees", "reduced_day_off INTEGER")
-
-# Move budget_hours from Project to PSPElement (per-element instead of per-project)
-_add_column("psp_elements", "budget_hours FLOAT")
-
-# Ausrüstung einem Projekt zuordnen können
-_add_column("equipment", "assigned_project_id INTEGER")
-
-# LAM-Typ (Lastaufnahmemittel) einem Projekt zuordnen können
-_add_column("projects", "load_handling_device_id INTEGER")
-
-# Büro/Baustelle je Buchung — steuert Produktivität und Überstundenquote
-_add_column("bookings", "work_location VARCHAR(10) DEFAULT 'OFFICE'")
-
-# Bundesland je Mitarbeiter (für landesspezifische Feiertage)
-_add_column("employees", "german_state VARCHAR(2)")
-
-# Land je Mitarbeiter (steuert, welche Feiertage/Schulferien im Urlaubsplaner gelten)
-_add_column("employees", "country_code VARCHAR(2) DEFAULT 'DE'")
-
-# Land je Schulferien-Eintrag (bisher implizit nur Deutschland/Bundesland)
-_add_column("school_holidays", "country_code VARCHAR(2) DEFAULT 'DE'")
-
-# Jährlicher Urlaubsanspruch je Mitarbeiter (für Urlaubsplanner/Resturlaub)
-_add_column("employees", "annual_vacation_days FLOAT DEFAULT 30.0")
-
-# Explizites Überstunden-Flag je Buchung
-_add_column("bookings", "overtime_planned BOOLEAN DEFAULT 0")
-
-# Selbstmeldung des zugewiesenen Mitarbeiters, dass sein Einsatz erledigt ist
-_add_column("bookings", "completed BOOLEAN DEFAULT 0")
-
-# Fester Stunden-Deckel für Tage mit explizit geplanten Überstunden
-_add_column("planning_settings", "max_daily_hours_overtime FLOAT DEFAULT 10.0")
-
-# Online-Status: letzten Zeitstempel einer authentifizierten Anfrage je Nutzer merken
-_add_column("employees", "last_seen_at DATETIME")
-
-# Qualifikationen als jährlich zu wiederholende Schulung kennzeichnen können
-_add_column("skills", "requires_annual_training BOOLEAN DEFAULT 0")
-
-# Manuelle Übersetzungen für Stammdaten-Namen (Abteilung, Standort,
-# Qualifikation, LAM) — name (Deutsch) bleibt Basis-/Fallback-Wert
-for _table in ("departments", "locations", "skills", "load_handling_devices"):
-    for _lang in ("en", "es", "lt"):
-        _add_column(_table, f"name_{_lang} VARCHAR(150)")
-
-# Stundensatz je Abteilung (Stammdaten) — Vorbelegung für die VR/CR-Kalkulation
-_add_column("departments", "hourly_rate FLOAT")
-
-# Welche Abteilung den Stundensatz eines VR/CR-Eintrags vorbelegt hat
-_add_column("change_requests", "department_id INTEGER")
-
-# Projekte manuell archivierbar (unabhängig vom Status), blendet sie aus
-# Listen/Dropdowns aus statt sie zu löschen
-_add_column("projects", "is_archived BOOLEAN DEFAULT 0")
+# Schema-Migrationen laufen jetzt über Alembic (backend/alembic/) statt über
+# handgeschriebene ALTER-TABLE-Blöcke — siehe backend/alembic/versions/ für die
+# Historie. Läuft beim Start automatisch bis "head" durch (wie zuvor bei den
+# ALTER-TABLE-Aufrufen), damit ein Neustart weiterhin genügt, um eine neue
+# Version einzuspielen (siehe DEPLOYMENT.md).
+run_migrations()
 
 # Seed default PSP-Nummernschema (nur beim allerersten Start, solange leer)
 with SessionLocal() as _session:

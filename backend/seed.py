@@ -1,12 +1,16 @@
 """Initiale Stammdaten aus dem Lastenheft einspielen."""
-from app.db.database import SessionLocal, engine, Base
+from app.db.database import SessionLocal
+from app.core.migrations import run_migrations
 from app.models.models import (
     Department, Employee, Location, Skill, MachineType, LoadHandlingDevice,
     SkillCategory, MachineCategory, UserRole,
 )
 from app.core.security import hash_password
 
-Base.metadata.create_all(bind=engine)
+# Über Alembic statt Base.metadata.create_all, damit ein fabrikneuer Server
+# unabhängig davon funktioniert, ob seed.py oder der Backend-Start zuerst
+# ausgeführt wird (main.py führt dieselbe Migration erneut aus — idempotent).
+run_migrations()
 
 
 def seed():
@@ -98,7 +102,7 @@ def seed_admin():
             password_hash=hash_password("Admin123!"),
             role=UserRole.ADMIN,
             work_hours_per_week=40.0,
-            commissioning_hours_per_day=10.0,
+            hours_per_day=10.0,
             is_active=True,
         )
         db.add(admin)

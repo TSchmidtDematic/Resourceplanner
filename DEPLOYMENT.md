@@ -4,6 +4,11 @@ Diese Anleitung beschreibt, wie die App auf einem (Windows-)Server im
 Firmennetz dauerhaft betrieben wird, sodass Kolleg:innen im LAN sie über den
 Browser erreichen können.
 
+**Alternative:** Falls der Zielrechner Docker ausführen kann, siehe
+[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md) — dort läuft die App in
+Containern und **HTTPS ist von Anfang an aktiv** (im Gegensatz zu dieser
+Anleitung, siehe §6 unten).
+
 ## 1. Architektur (kurz)
 
 Die App besteht aus zwei unabhängigen Prozessen, die auf demselben Server
@@ -117,8 +122,11 @@ Einmalig, im `backend`-Ordner:
 python seed.py
 ```
 
-Legt Abteilungen, Standorte, Skills, Maschinentypen, LAM-Typen sowie einen
-Standard-Admin an:
+Legt zunächst per Alembic (`backend/alembic/`) das komplette Datenbankschema
+an (funktioniert unabhängig davon, ob dieser Schritt oder der erste
+Backend-Start zuerst passiert — beide führen dieselbe, idempotente Migration
+aus) und danach Abteilungen, Standorte, Skills, Maschinentypen, LAM-Typen sowie
+einen Standard-Admin:
 
 - **E-Mail:** `admin@resource-planner.de`
 - **Passwort:** `Admin123!`
@@ -216,9 +224,24 @@ Bei künftigen Code-Änderungen:
 2. `pip install -r requirements.txt` erneut ausführen (falls neue
    Abhängigkeiten hinzugekommen sind).
 3. Backend neu starten — nötige Datenbank-Schemaänderungen werden beim Start
-   automatisch nachgezogen (siehe die `ALTER TABLE`-Blöcke in
-   `app/main.py`).
+   automatisch bis zur neuesten Version durchmigriert (Alembic, siehe
+   `backend/alembic/versions/`).
 4. Frontend neu bauen (`npm run build`) und den `dist`-Ordner ersetzen.
+
+### 8.1 Neue Schema-Migration anlegen (für Entwickler)
+
+Nach einer Änderung an `backend/app/models/models.py`:
+
+```bash
+cd backend
+alembic revision --autogenerate -m "kurze Beschreibung der Änderung"
+```
+
+Die generierte Datei unter `backend/alembic/versions/` **immer prüfen**
+(Autogenerate erkennt z. B. Spaltenumbenennungen nicht zuverlässig als
+Umbenennung, sondern als Drop+Add — das würde bei einer Umbenennung
+bestehende Daten verlieren) und dann zusammen mit der Modelländerung
+committen. Migrationen laufen automatisch beim nächsten Backend-Start.
 
 ## 9. Checkliste
 

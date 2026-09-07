@@ -4,6 +4,8 @@ __pycache__/
 *.db-journal
 .env
 .runtime_secret_key
+.coverage
+.pytest_cache/
 node_modules/
 dist/
 dist-ssr/

@@ -1,0 +1,25 @@
+# Single entry point for both the frontend and the API — this also means
+# /api/* is same-origin from the browser's perspective, sidestepping the
+# CORS/IP-vs-hostname limitation the non-Docker deployment (DEPLOYMENT.md §6)
+# has to work around.
+:80 {
+	redir https://{host}{uri} permanent
+}
+
+:443 {
+	# Caddy's built-in local CA: generates and signs a certificate for
+	# whatever host/IP is requested, no per-hostname config needed. Browsers
+	# show a one-time trust warning until the CA is trusted — see
+	# DEPLOYMENT_DOCKER.md for how to export and install it.
+	tls internal
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}
