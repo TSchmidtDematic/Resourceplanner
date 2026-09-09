@@ -1,0 +1,33 @@
+# Caddyfile für den nativen Linux-Betrieb ohne Docker (siehe DEPLOYMENT.md).
+# Nach /etc/caddy/Caddyfile kopieren, dann `systemctl reload caddy`.
+#
+# Für den Docker-Weg gilt stattdessen proxy/Caddyfile — dort zeigt der
+# reverse_proxy auf den Container-Namen statt auf 127.0.0.1.
+#
+# Wichtig: Das Frontend ruft die API unter der relativen URL /api auf
+# (frontend/src/api/client.ts). Ein reiner Datei-Server ohne diese
+# Proxy-Regel würde daher 404 auf alle API-Aufrufe liefern.
+
+:80 {
+	redir https://{host}{uri} permanent
+}
+
+:443 {
+	# Caddys eingebaute lokale CA: erzeugt und signiert ein Zertifikat für die
+	# jeweils aufgerufene Adresse, ohne öffentliche Domain und ohne
+	# Internetzugang. Browser zeigen einmalig eine Warnung, bis die CA
+	# verteilt ist — siehe DEPLOYMENT_DOCKER.md, Abschnitt 4.
+	tls internal
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * /opt/resourceplanner/frontend-dist
+		# SPA-Fallback: unbekannte Pfade an index.html, sonst bricht das
+		# clientseitige Routing (React Router) beim Neuladen einer Unterseite.
+		try_files {path} /index.html
+		file_server
+	}
+}

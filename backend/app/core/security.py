@@ -1,7 +1,12 @@
 import bcrypt
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from jose import JWTError, jwt
+
+# PyJWT statt python-jose: Letzteres hatte seinen letzten Release 2021 und
+# signiert hier die Login-Tokens — für eine sicherheitsrelevante Abhängigkeit
+# ein schlechter Zustand. PyJWT wird gepflegt und die API ist deckungsgleich.
+import jwt
+from jwt import InvalidTokenError
 
 from app.core.config import settings
 
@@ -25,7 +30,10 @@ def create_access_token(data: dict) -> str:
 
 
 def decode_token(token: str) -> Optional[dict]:
+    # InvalidTokenError ist die gemeinsame Basisklasse aller PyJWT-Fehler,
+    # inklusive abgelaufener Signatur — ein abgelaufenes Token führt damit wie
+    # zuvor zu None und nicht zu einem 500er.
     try:
         return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-    except JWTError:
+    except InvalidTokenError:
         return None

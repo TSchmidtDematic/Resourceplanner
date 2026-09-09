@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
+from app.core.clock import utc_now
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.models import Employee, UserRole, GermanState, EmployeeCountry
@@ -68,32 +70,55 @@ def _validate_password_strength(password: str) -> None:
 
 @router.post("/login", response_model=LoginResult)
 def login(
+    request: Request,
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
+    # Schlüssel aus Absender-IP *und* E-Mail: Eine gemeinsame Firmen-IP soll
+    # nicht dazu führen, dass Fehlversuche einer Person alle anderen aussperren.
+    client_ip = request.client.host if request.client else "unbekannt"
+    limit_key = f"{client_ip}|{form_data.username.lower()}"
+
+    gesperrt_fuer = rate_limit.seconds_until_unblocked(limit_key)
+    if gesperrt_fuer:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Zu viele fehlgeschlagene Anmeldeversuche. Bitte "
+                f"{gesperrt_fuer} Sekunden warten."
+            ),
+            headers={"Retry-After": str(gesperrt_fuer)},
+        )
+
     user = db.query(Employee).filter(Employee.email == form_data.username).first()
-    if not user or not user.password_hash:
+    if not user or not user.password_hash or not verify_password(
+        form_data.password, user.password_hash
+    ):
+        # Bewusst eine gemeinsame Meldung für "Konto unbekannt" und "Passwort
+        # falsch", damit sich über die Anmeldung nicht herausfinden lässt,
+        # welche E-Mail-Adressen existieren.
+        rate_limit.register_failure(limit_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Ungültige E-Mail oder Passwort.",
         )
-    if not verify_password(form_data.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Ungültige E-Mail oder Passwort.",
-        )
+
+    rate_limit.reset(limit_key)
     token = create_access_token({"sub": str(user.id), "role": user.role})
     # httpOnly-Cookie statt Token im Response-Body: JS (und damit ein XSS-
     # Payload) kann das Token so nicht auslesen. SameSite=lax reicht als
-    # CSRF-Schutz, weil Frontend/Backend dieselbe Origin (Hostname) nutzen,
-    # nur auf unterschiedlichen Ports (siehe client.ts/DEPLOYMENT.md).
+    # CSRF-Schutz, weil Frontend und API über denselben Reverse Proxy unter
+    # derselben Origin laufen (proxy/Caddyfile, client.ts).
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE,
         value=token,
         httponly=True,
         samesite="lax",
-        secure=False,  # App läuft laut Lastenheft bewusst nur über HTTP im LAN
+        # Beim Docker-/Linux-Betrieb steht Caddy mit HTTPS davor, dort auf
+        # true (COOKIE_SECURE in docker-compose.yml). Default aus, damit ein
+        # reiner HTTP-Zugriff im LAN nicht stillschweigend das Login bricht.
+        secure=settings.cookie_secure,
         max_age=settings.access_token_expire_minutes * 60,
         path="/",
     )
@@ -115,7 +140,7 @@ def get_online_users(
     _: Employee = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    cutoff = datetime.utcnow() - ONLINE_THRESHOLD
+    cutoff = utc_now() - ONLINE_THRESHOLD
     return (
         db.query(Employee)
         .filter(

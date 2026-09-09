@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 from fastapi import Cookie, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.models import Employee, UserRole
+from app.core.clock import utc_now
 from app.core.security import decode_token, ACCESS_TOKEN_COOKIE
 
 _CRED_EXC = HTTPException(
@@ -34,7 +35,7 @@ def get_current_user(
     if not user or not user.is_active:
         raise _CRED_EXC
 
-    now = datetime.utcnow()
+    now = utc_now()
     if user.last_seen_at is None or now - user.last_seen_at > _LAST_SEEN_UPDATE_INTERVAL:
         user.last_seen_at = now
         db.commit()

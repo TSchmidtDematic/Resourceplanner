@@ -6,5 +6,15 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: true, // im Netzwerk erreichbar (nicht nur localhost)
+    proxy: {
+      // Spiegelt im Dev-Betrieb, was im Produktivbetrieb der Reverse Proxy
+      // macht (proxy/Caddyfile): /api/* geht ans Backend, alles andere an
+      // Vite. Dadurch ist die API auch hier same-origin und die relative
+      // Basis-URL aus src/api/client.ts funktioniert unverändert.
+      '/api': {
+        target: process.env.VITE_DEV_API_TARGET || 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+    },
   },
 })
