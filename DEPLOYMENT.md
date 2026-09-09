@@ -162,8 +162,21 @@ liefe und doppelte Backups erzeugen würde.
 
 ```bash
 sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+sudo nano /etc/caddy/Caddyfile     # Adresse eintragen, siehe unten
 sudo systemctl reload caddy
 ```
+
+**In der ersten Zeile des Site-Blocks die Adresse des Servers eintragen** —
+Servername und IP, durch Komma getrennt:
+
+```
+planserver.firma.local, 192.168.1.50 {
+```
+
+Caddy stellt sein Zertifikat für genau diese Adressen aus. Der Vorgabewert
+`localhost, 127.0.0.1` funktioniert nur für Zugriffe vom Server selbst; von
+anderen Rechnern scheitert sonst bereits der TLS-Handshake, noch vor der
+ersten Anfrage.
 
 Caddy erzeugt beim ersten Start eine eigene lokale CA und signiert damit ein
 Zertifikat für die aufgerufene Adresse (`tls internal`) — ohne öffentliche

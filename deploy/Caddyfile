@@ -1,21 +1,33 @@
 # Caddyfile für den nativen Linux-Betrieb ohne Docker (siehe DEPLOYMENT.md).
 # Nach /etc/caddy/Caddyfile kopieren, dann `systemctl reload caddy`.
 #
+# ► HIER DIE ADRESSE DES SERVERS EINTRAGEN ◄
+# Der Site-Block MUSS benannte Adressen haben. Ein blankes ":443" wäre ein
+# Block ohne Namen — Caddy wüsste dann nicht, für welchen Namen es ein
+# Zertifikat ausstellen soll, hätte keins auszuliefern und bräche jeden
+# TLS-Handshake mit "internal error" ab, noch bevor eine Anfrage ankommt.
+#
+# Mehrere Adressen durch Komma trennen, damit sowohl der Servername als auch
+# die IP funktionieren, zum Beispiel:
+#
+#   planserver.firma.local, 192.168.1.50 {
+#
+# Der Vorgabewert unten funktioniert nur für Zugriffe vom Server selbst.
+#
 # Für den Docker-Weg gilt stattdessen proxy/Caddyfile — dort zeigt der
-# reverse_proxy auf den Container-Namen statt auf 127.0.0.1.
+# reverse_proxy auf den Container-Namen statt auf 127.0.0.1, und die Adresse
+# kommt aus der Umgebungsvariable RP_SITE_ADDRESS, weil sich eine Datei im
+# Image nicht bearbeiten lässt.
 #
 # Wichtig: Das Frontend ruft die API unter der relativen URL /api auf
-# (frontend/src/api/client.ts). Ein reiner Datei-Server ohne diese
-# Proxy-Regel würde daher 404 auf alle API-Aufrufe liefern.
+# (frontend/src/api/client.ts). Ein reiner Datei-Server ohne die
+# handle-/api/*-Regel würde daher 404 auf alle API-Aufrufe liefern.
 
-:80 {
-	redir https://{host}{uri} permanent
-}
-
-:443 {
-	# Caddys eingebaute lokale CA: erzeugt und signiert ein Zertifikat für die
-	# jeweils aufgerufene Adresse, ohne öffentliche Domain und ohne
-	# Internetzugang. Browser zeigen einmalig eine Warnung, bis die CA
+localhost, 127.0.0.1 {
+	# Caddys eingebaute lokale CA stellt das Zertifikat für die oben genannten
+	# Adressen aus — ohne öffentliche Domain und ohne Internetzugang. Für
+	# Servernamen ohne öffentliche DNS-Zone und für private IP-Adressen ist das
+	# der einzig mögliche Weg. Browser zeigen einmalig eine Warnung, bis die CA
 	# verteilt ist — siehe DEPLOYMENT_DOCKER.md, Abschnitt 4.
 	tls internal
 
@@ -31,3 +43,6 @@
 		file_server
 	}
 }
+
+# Kein eigener :80-Block: Für benannte Adressen richtet Caddy die Weiterleitung
+# von HTTP auf HTTPS selbst ein.

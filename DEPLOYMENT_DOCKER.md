@@ -66,6 +66,19 @@ automatischen Fallback, der einen Neustart übersteht):
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
+Außerdem **`RP_SITE_ADDRESS` auf die Adresse des Servers setzen**, unter der
+die Kolleg:innen die Anwendung aufrufen — Servername und IP, durch Komma
+getrennt:
+
+```ini
+RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+```
+
+Caddy stellt sein Zertifikat für genau diese Adressen aus. Bleibt der Wert
+leer, gilt der Vorgabewert `localhost, 127.0.0.1` und die Anwendung ist nur
+vom Server selbst erreichbar — von anderen Rechnern scheitert dann bereits
+der TLS-Handshake, noch vor der ersten Anfrage.
+
 Danach bauen und starten:
 
 ```bash

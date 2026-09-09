@@ -61,6 +61,12 @@ services:
       dockerfile: proxy/Dockerfile
     environment:
       TZ: ${TZ:-Europe/Berlin}
+      # Adresse(n), unter denen die Anwendung erreichbar sein soll. Caddy
+      # stellt genau dafür das Zertifikat aus (proxy/Caddyfile) — ohne
+      # benannte Adresse gäbe es kein Zertifikat und jeder TLS-Handshake
+      # schlüge fehl. Für den Produktivbetrieb in .env auf Servername und/oder
+      # IP setzen, z. B. RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+      RP_SITE_ADDRESS: ${RP_SITE_ADDRESS:-localhost, 127.0.0.1}
     ports:
       - "80:80"
       - "443:443"
