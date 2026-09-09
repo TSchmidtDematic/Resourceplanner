@@ -173,6 +173,18 @@ Servername und IP, durch Komma getrennt:
 planserver.firma.local, 192.168.1.50 {
 ```
 
+Und im Block darüber `default_sni` auf dieselbe Adresse setzen, die im
+Browser eingetippt wird — meist die IP:
+
+```
+default_sni 192.168.1.50
+```
+
+Das ist kein Beiwerk: Beim Aufruf über eine IP-Adresse sendet der Browser
+keinen Servernamen mit (RFC 6066 verbietet das für IP-Literale). Ohne diese
+Vorgabe wüsste Caddy nicht, welches Zertifikat es ausliefern soll, und bräche
+den Handshake ab.
+
 Caddy stellt sein Zertifikat für genau diese Adressen aus. Der Vorgabewert
 `localhost, 127.0.0.1` funktioniert nur für Zugriffe vom Server selbst; von
 anderen Rechnern scheitert sonst bereits der TLS-Handshake, noch vor der

@@ -14,6 +14,21 @@
 # Betrieb dort auf die tatsächliche Adresse des Servers eintragen, mehrere
 # durch Komma getrennt:
 #   RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+{
+	# Beim Aufruf über eine IP-Adresse sendet der Browser kein SNI — RFC 6066
+	# verbietet Servernamen-Angaben für IP-Literale. Caddy weiß dann nicht,
+	# welches Zertifikat es ausliefern soll, und bricht den Handshake mit
+	# "internal error" ab. (Ein Rückfall auf die lokale Adresse hilft im
+	# Container nicht: Dort ist das die Bridge-IP wie 172.18.0.3, für die es
+	# kein Zertifikat gibt.)
+	#
+	# default_sni gibt den Namen vor, der ohne SNI verwendet wird. Auf die
+	# Adresse setzen, die die Kolleg:innen im Browser eintippen — sonst passt
+	# das ausgelieferte Zertifikat nicht zur Adresse und der Browser warnt
+	# zusätzlich wegen Namensabweichung.
+	default_sni {$RP_DEFAULT_SNI:localhost}
+}
+
 {$RP_SITE_ADDRESS:localhost, 127.0.0.1} {
 	# Caddys eingebaute lokale CA stellt das Zertifikat für die oben genannten
 	# Adressen aus — ohne öffentliche Domain und ohne Internetzugang, passend

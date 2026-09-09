@@ -23,6 +23,18 @@
 # (frontend/src/api/client.ts). Ein reiner Datei-Server ohne die
 # handle-/api/*-Regel würde daher 404 auf alle API-Aufrufe liefern.
 
+{
+	# Beim Aufruf über eine IP-Adresse sendet der Browser kein SNI — RFC 6066
+	# verbietet Servernamen-Angaben für IP-Literale. Ohne diese Vorgabe wüsste
+	# Caddy nicht, welches Zertifikat es ausliefern soll, und bräche den
+	# Handshake mit "internal error" ab.
+	#
+	# ► Auf dieselbe Adresse setzen, die unten in der ersten Zeile des
+	#   Site-Blocks steht und die die Kolleg:innen im Browser eintippen —
+	#   meist die IP des Servers.
+	default_sni localhost
+}
+
 localhost, 127.0.0.1 {
 	# Caddys eingebaute lokale CA stellt das Zertifikat für die oben genannten
 	# Adressen aus — ohne öffentliche Domain und ohne Internetzugang. Für

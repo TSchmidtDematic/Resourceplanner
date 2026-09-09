@@ -72,12 +72,20 @@ getrennt:
 
 ```ini
 RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+RP_DEFAULT_SNI=192.168.1.50
 ```
 
-Caddy stellt sein Zertifikat für genau diese Adressen aus. Bleibt der Wert
-leer, gilt der Vorgabewert `localhost, 127.0.0.1` und die Anwendung ist nur
-vom Server selbst erreichbar — von anderen Rechnern scheitert dann bereits
-der TLS-Handshake, noch vor der ersten Anfrage.
+Caddy stellt sein Zertifikat für genau die in `RP_SITE_ADDRESS` genannten
+Adressen aus. Bleibt der Wert leer, gilt der Vorgabewert
+`localhost, 127.0.0.1` und die Anwendung ist nur vom Server selbst erreichbar
+— von anderen Rechnern scheitert dann bereits der TLS-Handshake, noch vor der
+ersten Anfrage.
+
+`RP_DEFAULT_SNI` ist dabei kein Beiwerk: Beim Aufruf über eine **IP-Adresse**
+sendet der Browser keinen Servernamen mit (RFC 6066 verbietet das für
+IP-Literale). Caddy weiß dann nicht, welches Zertifikat es ausliefern soll,
+und bricht den Handshake ab. Der Wert gibt vor, welches Zertifikat in diesem
+Fall gilt — er muss in `RP_SITE_ADDRESS` enthalten sein.
 
 Danach bauen und starten:
 

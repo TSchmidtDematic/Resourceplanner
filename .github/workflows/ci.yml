@@ -125,10 +125,26 @@ jobs:
             exit 1
           }
 
-      - name: API ist unter der relativen /api-URL erreichbar
+      # Beide Zugriffswege, weil sie sich im TLS-Handshake unterscheiden:
+      # Bei einer IP-Adresse sendet der Client kein SNI (RFC 6066 verbietet
+      # das für IP-Literale), bei einem Namen schon. Ohne default_sni in
+      # proxy/Caddyfile scheiterte genau der erste Weg — und das ist der, den
+      # die Anleitungen empfehlen ("https://<server-ip>" aufrufen).
+      - name: API ist über IP (ohne SNI) und Namen (mit SNI) erreichbar
         run: |
           curl -fsSk https://127.0.0.1/api/health | grep -q '"status":"ok"' \
-            || { echo "/api/health antwortet nicht wie erwartet."; exit 1; }
+            || { echo "Zugriff per IP (ohne SNI) fehlgeschlagen."; exit 1; }
+          curl -fsSk --resolve localhost:443:127.0.0.1 https://localhost/api/health \
+            | grep -q '"status":"ok"' \
+            || { echo "Zugriff per Name (mit SNI) fehlgeschlagen."; exit 1; }
+
+      - name: HTTP wird auf HTTPS weitergeleitet
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)
+          case "$code" in
+            30*) echo "HTTP leitet weiter ($code)." ;;
+            *) echo "Erwartete Weiterleitung, bekam $code."; exit 1 ;;
+          esac
 
       - name: Login funktioniert same-origin und setzt ein Secure-Cookie
         run: |

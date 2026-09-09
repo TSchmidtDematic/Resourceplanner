@@ -67,6 +67,11 @@ services:
       # schlüge fehl. Für den Produktivbetrieb in .env auf Servername und/oder
       # IP setzen, z. B. RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
       RP_SITE_ADDRESS: ${RP_SITE_ADDRESS:-localhost, 127.0.0.1}
+      # Zertifikat, das ohne SNI ausgeliefert wird — beim Aufruf über eine
+      # IP-Adresse sendet der Browser keins. Auf die Adresse setzen, die die
+      # Kolleg:innen tatsächlich eintippen (meist die Server-IP); der Wert
+      # muss in RP_SITE_ADDRESS enthalten sein.
+      RP_DEFAULT_SNI: ${RP_DEFAULT_SNI:-localhost}
     ports:
       - "80:80"
       - "443:443"
