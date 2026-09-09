@@ -21,19 +21,22 @@ Mitarbeiter:innen (Planer, Administratoren, sowie lesend/eingeschränkt durch
 die eingeplanten Mitarbeiter selbst) ausschließlich **innerhalb des
 Firmennetzes** — kein Zugriff von außen/aus dem Internet vorgesehen.
 
-**Technischer Aufbau:** Zwei schlanke Prozesse auf einem Server —
-ein Python/FastAPI-Backend (REST-API) und ein statisch ausgeliefertes
-React-Frontend. Als Datenbank kommt eine lokale SQLite-Datei zum Einsatz,
-es wird **kein separater Datenbankserver benötigt**.
+**Technischer Aufbau:** Zwei schlanke Container auf einem Linux-Server —
+ein Python/FastAPI-Backend (REST-API) und ein Reverse Proxy (Caddy), der das
+statisch gebaute React-Frontend ausliefert und die API unter demselben
+Origin bereitstellt. Als Datenbank kommt eine lokale SQLite-Datei zum
+Einsatz, es wird **kein separater Datenbankserver benötigt**.
 
 ## 2. Angeforderte Ressourcen
 
 ### 2.1 Server
 
 - 1× (virtueller) Server, dauerhaft im Firmennetz erreichbar
-- **Betriebssystem:** Windows Server (2019 oder neuer) bevorzugt — die
-  Anwendung ist plattformunabhängig (Python/Node.js), ein Linux-Server ist
-  ebenso möglich, falls das dem IT-Standard entspricht
+- **Betriebssystem:** **Linux** (Debian 12 / Ubuntu 22.04 LTS oder neuer,
+  gerne nach IT-Standard). Die Anwendung wird als Docker-Container
+  betrieben; unter Linux ist die Docker Engine lizenzkostenfrei, während
+  Docker Desktop unter Windows kostenpflichtige Lizenzbedingungen für den
+  Firmeneinsatz hat.
 - **Hardware:** sehr geringe Anforderungen, da kleines internes Tool ohne
   externen Datenbankserver:
   - CPU: 2 vCPU ausreichend
@@ -43,12 +46,16 @@ es wird **kein separater Datenbankserver benötigt**.
 
 ### 2.2 Laufzeitumgebung (einmalig zu installieren)
 
-- **Python 3.11 oder neuer** (inkl. pip)
-- **Node.js (aktuelle LTS-Version)** — wird nur einmalig benötigt, um das
-  Frontend zu bauen; kann alternativ auch extern gebaut werden, dann
-  entfällt diese Anforderung auf dem Server selbst
-- Lokale Administratorrechte für die Erstinstallation und für spätere
-  Updates der Anwendung
+- **Docker Engine** inkl. Docker-Compose-Plugin (Paket aus dem
+  Distributions-Repository)
+- Sonst **nichts** — Python, Node.js und alle Bibliotheken stecken in den
+  Container-Images und müssen nicht auf dem Server gepflegt werden
+- `sudo`-Rechte für den Anwendungsentwickler zur Erstinstallation und für
+  spätere Updates
+
+*Falls Container im Firmenstandard nicht zulässig sind:* Ein nativer Betrieb
+mit systemd + Caddy ist ebenfalls dokumentiert und braucht dann Python 3.11+
+und Caddy auf dem Server (Node.js nur zum Bauen, kann extern erfolgen).
 
 ### 2.3 Netzwerk
 
@@ -56,21 +63,23 @@ es wird **kein separater Datenbankserver benötigt**.
   unten) — wird von den Kolleg:innen zum Aufruf im Browser benötigt
 - Freigabe folgender Ports für eingehende Verbindungen **aus dem internen
   Firmennetz** (kein Internet-Zugriff nötig):
-  - **8000/TCP** — Backend-API
-  - **80/TCP** (oder ein anderer von IT vorgegebener Port) — Frontend
-- Kein ausgehender Internetzugriff der Anwendung selbst nötig (nach der
-  Erstinstallation der Abhängigkeiten)
-- *Hinweis:* Aktuell ist die Anwendung so konfiguriert, dass sie nur über
-  eine IP-Adresse (nicht per Servername/DNS) und nur über HTTP (kein HTTPS)
-  erreichbar ist. Falls IT einen Servernamen oder HTTPS/Reverse-Proxy
-  vorschreibt, bitte vorab Rücksprache mit dem Anwendungsentwickler halten,
-  da dafür eine kleine Anpassung in der Anwendung nötig ist.
+  - **443/TCP** — Anwendung (HTTPS)
+  - **80/TCP** — nur zur automatischen Weiterleitung auf HTTPS
+- Die Backend-API ist **nicht** direkt erreichbar und braucht keine
+  Firewall-Freigabe; sie wird intern über denselben Port 443 bereitgestellt.
+- Kein ausgehender Internetzugriff der Anwendung im Betrieb nötig (nur
+  einmalig beim Bauen der Container-Images für den Bezug der Abhängigkeiten)
+- **HTTPS** ist aktiv. Verwendet wird standardmäßig ein selbstsigniertes
+  Zertifikat aus der eingebauten lokalen CA des Reverse Proxy. Falls IT ein
+  Zertifikat aus der firmeneigenen PKI bereitstellt, kann dieses stattdessen
+  eingebunden werden — bitte kurz Rücksprache halten.
+- Aufruf über **IP-Adresse oder DNS-Namen** ist gleichermaßen möglich.
 
 ### 2.4 Speicher / Datensicherung
 
-- Ein Ordner (lokal auf dem Server oder ein Netzlaufwerk/eine Freigabe, auf
-  die der Server schreibend zugreifen kann) als Ziel für automatische
-  Datenbank-Backups. Die Anwendung bringt eine eingebaute Backup-Funktion
+- Ein Ordner (lokal auf dem Server oder ein Netzlaufwerk/eine Freigabe per
+  CIFS/NFS, auf die der Server schreibend zugreifen kann) als Ziel für
+  automatische Datenbank-Backups. Die Anwendung bringt eine eingebaute Backup-Funktion
   mit (konfigurierbare Häufigkeit/Uhrzeit), es wird lediglich ein
   beschreibbarer Zielpfad benötigt — idealerweise **nicht** auf derselben
   Festplatte wie die Anwendung selbst, damit ein Festplattendefekt nicht
@@ -78,20 +87,25 @@ es wird **kein separater Datenbankserver benötigt**.
 
 ### 2.5 Berechtigungen
 
-- Ein Dienstkonto bzw. Nutzerkonto, unter dem die beiden Anwendungs-
-  prozesse dauerhaft laufen (Windows-Dienst oder geplante Aufgabe)
+- Die Container laufen unter einem unprivilegierten Benutzer (nicht als
+  root); ein eigenes Dienstkonto muss die IT nicht anlegen.
 - Zugriff/Rechte für den Anwendungsentwickler, um die Anwendung initial
-  einzurichten sowie künftige Updates einzuspielen (Dateien kopieren,
-  Prozess neu starten)
+  einzurichten sowie künftige Updates einzuspielen (SSH-Zugang, Mitglied der
+  Gruppe `docker` bzw. `sudo`)
 
 ## 3. Betrieb
 
-- **Autostart:** Die beiden Prozesse (Backend, Frontend) sollen nach einem
-  Server-Neustart automatisch wieder starten — z. B. als Windows-Dienst
-  oder über die Aufgabenplanung ("bei Systemstart ausführen").
-- **Wartungsfenster:** Bei Windows-Updates mit Neustart kommt es zu kurzer
-  Ausfallzeit; ein reguläres Wartungsfenster außerhalb der Kernarbeitszeit
-  ist ausreichend, es gibt keine 24/7-Verfügbarkeitsanforderung.
+- **Autostart:** Die Container starten nach einem Server-Neustart selbst
+  wieder (`restart: unless-stopped`), sofern der Docker-Dienst beim Systemstart
+  aktiviert ist (`systemctl enable docker`). Es ist keine zusätzliche
+  Einrichtung durch die IT nötig.
+- **Zeitzone:** Der Server sollte auf `Europe/Berlin` stehen bzw. die
+  Anwendung wird entsprechend konfiguriert — die eingebaute Backup-Automatik
+  arbeitet mit Ortszeit.
+- **Wartungsfenster:** Bei Betriebssystem-Updates mit Neustart kommt es zu
+  kurzer Ausfallzeit; ein reguläres Wartungsfenster außerhalb der
+  Kernarbeitszeit ist ausreichend, es gibt keine
+  24/7-Verfügbarkeitsanforderung.
 - **Monitoring:** Kein spezielles Monitoring erforderlich; ein einfacher
   Health-Check-Endpunkt (`/api/health`) ist vorhanden, falls IT das in ein
   bestehendes Monitoring einbinden möchte.
@@ -111,5 +125,7 @@ es wird **kein separater Datenbankserver benötigt**.
 - [ ] Gewünschter/zugewiesener Servername bzw. IP-Adresse:
 - [ ] Kostenstelle / Budgetverantwortlicher:
 - [ ] Erwartete Anzahl gleichzeitiger Nutzer: ca. ____
-- [ ] Windows Server oder Linux (falls IT-Vorgabe abweicht):
+- [ ] Linux-Distribution nach IT-Standard:
+- [ ] Container zulässig (ja/nein — falls nein: nativer Betrieb, siehe 2.2):
+- [ ] Zertifikat aus firmeneigener PKI gewünscht (ja/nein):
 - [ ] Ansprechpartner IT für Einrichtung:

@@ -1,16 +1,41 @@
 # Single entry point for both the frontend and the API — this also means
 # /api/* is same-origin from the browser's perspective, sidestepping the
-# CORS/IP-vs-hostname limitation the non-Docker deployment (DEPLOYMENT.md §6)
-# has to work around.
-:80 {
-	redir https://{host}{uri} permanent
+# CORS/IP-vs-hostname limitation the non-Docker deployment has to work around.
+#
+# Der Site-Block MUSS benannte Adressen haben. Ein blankes ":443" wäre ein
+# Block ohne Namen — Caddy wüsste dann nicht, für welchen Namen es ein
+# Zertifikat ausstellen soll, hätte keins auszuliefern und bräche jeden
+# TLS-Handshake mit "internal error" ab, noch bevor eine Anfrage ankommt.
+# In den Logs erkennbar an:
+#   "server is listening only on the HTTPS port but has no TLS connection
+#    policies; adding one to enable TLS"
+#
+# RP_SITE_ADDRESS wird in docker-compose.yml gesetzt; für den produktiven
+# Betrieb dort auf die tatsächliche Adresse des Servers eintragen, mehrere
+# durch Komma getrennt:
+#   RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+{
+	# Beim Aufruf über eine IP-Adresse sendet der Browser kein SNI — RFC 6066
+	# verbietet Servernamen-Angaben für IP-Literale. Caddy weiß dann nicht,
+	# welches Zertifikat es ausliefern soll, und bricht den Handshake mit
+	# "internal error" ab. (Ein Rückfall auf die lokale Adresse hilft im
+	# Container nicht: Dort ist das die Bridge-IP wie 172.18.0.3, für die es
+	# kein Zertifikat gibt.)
+	#
+	# default_sni gibt den Namen vor, der ohne SNI verwendet wird. Auf die
+	# Adresse setzen, die die Kolleg:innen im Browser eintippen — sonst passt
+	# das ausgelieferte Zertifikat nicht zur Adresse und der Browser warnt
+	# zusätzlich wegen Namensabweichung.
+	default_sni {$RP_DEFAULT_SNI:localhost}
 }
 
-:443 {
-	# Caddy's built-in local CA: generates and signs a certificate for
-	# whatever host/IP is requested, no per-hostname config needed. Browsers
-	# show a one-time trust warning until the CA is trusted — see
-	# DEPLOYMENT_DOCKER.md for how to export and install it.
+{$RP_SITE_ADDRESS:localhost, 127.0.0.1} {
+	# Caddys eingebaute lokale CA stellt das Zertifikat für die oben genannten
+	# Adressen aus — ohne öffentliche Domain und ohne Internetzugang, passend
+	# zum reinen LAN-Betrieb. Für Namen wie localhost und für IP-Adressen ist
+	# das ohnehin der einzig mögliche Weg, öffentliche CAs stellen dafür keine
+	# Zertifikate aus. Browser zeigen eine einmalige Warnung, bis die CA
+	# verteilt ist — siehe DEPLOYMENT_DOCKER.md, Abschnitt 4.
 	tls internal
 
 	handle /api/* {
@@ -23,3 +48,7 @@
 		file_server
 	}
 }
+
+# Kein eigener :80-Block mehr: Für benannte Adressen richtet Caddy die
+# Weiterleitung von HTTP auf HTTPS selbst ein. Ein zusätzlicher Block würde
+# sich mit dieser automatischen Weiterleitung um Port 80 streiten.

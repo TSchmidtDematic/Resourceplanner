@@ -29,8 +29,16 @@ if config.get_main_option("sqlalchemy.url") in (None, "driver://user:pass@localh
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
+#
+# disable_existing_loggers=False ist hier entscheidend, nicht kosmetisch: Die
+# Migrationen laufen bei jedem Backend-Start mit (app/main.py), und zwar erst,
+# nachdem die Endpunkte importiert und damit die Logger der Anwendung angelegt
+# wurden. Mit dem Default (True) würde fileConfig genau diese Logger
+# abschalten — unter anderem den in app/core/backup_scheduler.py, der meldet,
+# wenn ein automatisches Backup fehlschlägt. Diese Meldungen kämen dann nie im
+# Log an.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

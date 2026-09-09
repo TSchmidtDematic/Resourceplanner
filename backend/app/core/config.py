@@ -1,3 +1,4 @@
+import os
 import secrets
 from pathlib import Path
 
@@ -19,8 +20,21 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 600
     # Kommagetrennte Liste fester Origins (z. B. "http://192.168.1.50,http://resourceplanner")
     # — wenn gesetzt, wird NUR diese Liste erlaubt statt der weiten LAN-Regex
-    # in main.py. Für Produktivbetrieb in backend/.env setzen (DEPLOYMENT.md 4.3).
+    # in main.py. Beim Betrieb hinter dem Reverse Proxy (proxy/Caddyfile) sind
+    # Frontend und API dieselbe Origin, dann wird CORS gar nicht gebraucht.
     allowed_origins: str = ""
+
+    # Secure-Flag des Login-Cookies. Muss aus sein, solange die App über
+    # einfaches HTTP erreichbar ist (sonst schickt der Browser das Cookie nie
+    # mit), und an, sobald HTTPS davor steht — beim Docker-Weg also immer,
+    # dort per COOKIE_SECURE=true in docker-compose.yml gesetzt.
+    cookie_secure: bool = False
+
+    # Zeitzone für alles, was Menschen sehen: der Backup-Scheduler und die
+    # Zeitstempel in Backup-Dateinamen (app/core/clock.py). Default kommt aus
+    # TZ, damit Container-Systemzeit und App-Zeit dieselbe Quelle haben — ohne
+    # das liefe ein Linux-Container in UTC, während Windows lokale Zeit nutzt.
+    timezone: str = os.environ.get("TZ") or "Europe/Berlin"
 
     class Config:
         env_file = ".env"

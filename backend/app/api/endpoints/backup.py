@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.models import Employee, BackupSettings
+from app.core.clock import local_now
 from app.core.deps import require_admin
 from app.core.backup import (
     validate_folder_writable, create_backup, list_backups, restore_from_file,
@@ -59,18 +60,16 @@ def test_folder(data: BackupFolderCheck, _: Employee = _admin):
 
 @router.post("/run-now", response_model=BackupSettingsRead)
 def run_now(_: Employee = _admin, db: Session = Depends(get_db)):
-    from datetime import datetime
-
     row = _get_or_create(db)
     if not row.folder_path:
         raise HTTPException(400, "Bitte zuerst einen Zielordner festlegen.")
     try:
         create_backup(row.folder_path)
-        row.last_run_at = datetime.now()
+        row.last_run_at = local_now()
         row.last_run_status = "OK"
         row.last_run_message = None
     except HTTPException as exc:
-        row.last_run_at = datetime.now()
+        row.last_run_at = local_now()
         row.last_run_status = "ERROR"
         row.last_run_message = str(exc.detail)[:500]
         db.commit()

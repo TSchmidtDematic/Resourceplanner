@@ -46,14 +46,148 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
-  docker-build:
+  # Startet den kompletten Stack so, wie er auf dem Server läuft, und prüft ihn
+  # von außen durch Caddy hindurch. Ein reiner `docker compose build` hätte die
+  # wichtigsten Fehler nicht gefunden: Dass das Frontend die API lange unter
+  # einem fest verdrahteten Port 8000 aufrief, fiel erst hier auf, weil der
+  # Build davon nichts merkt.
+  docker-smoke-test:
     runs-on: ubuntu-latest
+    env:
+      # Wegwerfwert, nur für diesen Lauf. docker-compose.yml verlangt die
+      # Variable (siehe .env.docker.example).
+      SECRET_KEY: ci-smoke-test-only-not-a-real-secret
+      TZ: Europe/Berlin
     steps:
       - uses: actions/checkout@v4
 
-      # docker-compose.yml requires SECRET_KEY to be set (see
-      # .env.docker.example) even just to parse the file — a throwaway value
-      # is fine here, this job only builds the images, it never runs them.
-      - run: docker compose build
-        env:
-          SECRET_KEY: ci-smoke-test-only-not-a-real-secret
+      - name: Stack bauen und starten
+        run: docker compose up -d --build
+
+      # Bewusst über `docker inspect` statt `docker compose ps --format json`:
+      # dessen Ausgabeform (einzelnes Objekt vs. NDJSON vs. Array) hat sich
+      # zwischen Compose-Versionen mehrfach geändert.
+      - name: Auf den Healthcheck warten
+        run: |
+          cid=$(docker compose ps -q backend)
+          [ -n "$cid" ] || { echo "Backend-Container nicht gefunden."; exit 1; }
+          for _ in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$cid")
+            case "$status" in
+              healthy)   echo "Backend ist healthy."; exit 0 ;;
+              unhealthy) echo "Backend meldet unhealthy."; exit 1 ;;
+            esac
+            sleep 2
+          done
+          echo "Backend wurde nicht rechtzeitig healthy (Status: $status)."
+          exit 1
+
+      - name: Grunddaten einspielen
+        run: docker compose exec -T backend python seed.py
+
+      # Caddy hat keinen eigenen Healthcheck, und beim allerersten
+      # TLS-Handshake erzeugt es seine lokale CA und das Zertifikat — das
+      # dauert einen Moment. Ohne diese Warteschleife trifft der erste curl
+      # unter Umständen einen Proxy, der noch nicht annimmt.
+      # 127.0.0.1 statt localhost, weil letzteres in der CI-Umgebung zuerst
+      # nach ::1 auflöst, Docker die Ports aber nur über IPv4 veröffentlicht.
+      - name: Auf den Reverse Proxy warten
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsSk https://127.0.0.1/api/health >/dev/null 2>&1; then
+              echo "Proxy antwortet (nach $i Versuch(en))."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Proxy antwortete nicht innerhalb von 60 Sekunden."
+          echo "--- curl im Klartext ---"
+          curl -vk https://127.0.0.1/ || true
+          echo "--- Container ---"
+          docker compose ps
+          echo "--- Proxy-Logs ---"
+          docker compose logs --no-color proxy
+          exit 1
+
+      # Ab hier wird ausschließlich über den Proxy getestet — also genau so,
+      # wie ein Browser die Anwendung sieht. -k, weil Caddy ein selbst
+      # signiertes Zertifikat aus seiner lokalen CA verwendet.
+      - name: Frontend wird ausgeliefert
+        run: |
+          seite=$(curl -fsSk https://127.0.0.1/) || {
+            echo "Frontend nicht abrufbar."; exit 1; }
+          # Bewusst nur auf id="root" prüfen statt auf das vollständige Tag:
+          # So bleibt der Test gültig, falls der Build das HTML später
+          # minifiziert oder Attribute umsortiert.
+          echo "$seite" | grep -q 'id="root"' || {
+            echo "Ausgelieferte Seite enthält kein id=\"root\":"
+            echo "$seite" | head -20
+            exit 1
+          }
+
+      # Beide Zugriffswege, weil sie sich im TLS-Handshake unterscheiden:
+      # Bei einer IP-Adresse sendet der Client kein SNI (RFC 6066 verbietet
+      # das für IP-Literale), bei einem Namen schon. Ohne default_sni in
+      # proxy/Caddyfile scheiterte genau der erste Weg — und das ist der, den
+      # die Anleitungen empfehlen ("https://<server-ip>" aufrufen).
+      - name: API ist über IP (ohne SNI) und Namen (mit SNI) erreichbar
+        run: |
+          curl -fsSk https://127.0.0.1/api/health | grep -q '"status":"ok"' \
+            || { echo "Zugriff per IP (ohne SNI) fehlgeschlagen."; exit 1; }
+          curl -fsSk --resolve localhost:443:127.0.0.1 https://localhost/api/health \
+            | grep -q '"status":"ok"' \
+            || { echo "Zugriff per Name (mit SNI) fehlgeschlagen."; exit 1; }
+
+      - name: HTTP wird auf HTTPS weitergeleitet
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)
+          case "$code" in
+            30*) echo "HTTP leitet weiter ($code)." ;;
+            *) echo "Erwartete Weiterleitung, bekam $code."; exit 1 ;;
+          esac
+
+      - name: Login funktioniert same-origin und setzt ein Secure-Cookie
+        run: |
+          headers=$(curl -sSk -D - -o /dev/null -X POST https://127.0.0.1/api/auth/login \
+            -d 'username=admin@resource-planner.de&password=Admin123!')
+          echo "$headers" | grep -q '^HTTP.* 200' \
+            || { echo "Login fehlgeschlagen:"; echo "$headers"; exit 1; }
+          echo "$headers" | grep -i '^set-cookie:' | grep -qi 'secure' \
+            || { echo "Login-Cookie ohne Secure-Flag (COOKIE_SECURE)."; exit 1; }
+          echo "$headers" | grep -i '^set-cookie:' | grep -qi 'httponly' \
+            || { echo "Login-Cookie ohne HttpOnly-Flag."; exit 1; }
+
+      - name: Backend-Port ist nicht nach außen veröffentlicht
+        run: |
+          # 127.0.0.1 statt localhost: Scheiterte der Aufruf nur an der
+          # IPv6-Auflösung, bestünde dieser Negativtest, obwohl der Port
+          # sehr wohl veröffentlicht wäre.
+          if curl -fsS --max-time 5 http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+            echo "Port 8000 ist erreichbar — er darf nicht veröffentlicht sein."
+            exit 1
+          fi
+          echo "Port 8000 ist wie erwartet dicht."
+
+      - name: Backend läuft unprivilegiert und in der richtigen Zeitzone
+        run: |
+          user=$(docker compose exec -T backend id -un)
+          [ "$user" = "app" ] || { echo "Backend läuft als '$user' statt 'app'."; exit 1; }
+          zone=$(docker compose exec -T backend date +%Z)
+          case "$zone" in
+            CET|CEST) echo "Zeitzone im Container: $zone" ;;
+            *) echo "Container läuft in '$zone' statt CET/CEST."; exit 1 ;;
+          esac
+
+      - name: Datenvolume gehört dem App-Benutzer
+        run: |
+          besitzer=$(docker compose exec -T backend stat -c %U /data)
+          [ "$besitzer" = "app" ] \
+            || { echo "/data gehört '$besitzer' statt 'app' — data-init hat nicht gegriffen."; exit 1; }
+
+      - name: Logs bei Fehlschlag
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Aufräumen
+        if: always()
+        run: docker compose down -v

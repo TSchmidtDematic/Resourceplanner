@@ -14,12 +14,25 @@ os.environ["SECRET_KEY"] = "test-secret-key-not-for-production"
 os.environ["ALLOWED_ORIGINS"] = "http://testserver"
 
 from app.main import app  # noqa: E402
+from app.core import rate_limit  # noqa: E402
+from app.core.migrations import run_migrations  # noqa: E402
 from app.db.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.models.models import (  # noqa: E402
     Department, Employee, Location, MachineCategory, MachineType,
     PSPTemplate, Skill, SkillCategory, UserRole,
 )
+
+# Einmalig die Alembic-Kette durchlaufen, damit die Tabelle `alembic_version`
+# existiert und auf "head" steht. Nötig, seit der Anwendungsstart im
+# lifespan-Kontext steckt (app/main.py) statt beim Import zu passieren: Der
+# `client`-Fixture startet die Anwendung richtig, und deren `run_migrations()`
+# würde ohne diesen Stand versuchen, das Schema ein zweites Mal anzulegen.
+#
+# `_fresh_db` setzt danach pro Test nur die Anwendungstabellen zurück —
+# `alembic_version` steht nicht in Base.metadata und überlebt, der Aufruf im
+# lifespan bleibt damit ein schneller No-op.
+run_migrations()
 
 
 def _seed_default_psp_templates(session) -> None:
@@ -51,11 +64,15 @@ def _seed_default_psp_templates(session) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_db():
     """Recreates the schema before every test so tests can't see each other's
-    data, then reinserts the PSPTemplate baseline that PSP-generation depends on."""
+    data, then reinserts the PSPTemplate baseline that PSP-generation depends on.
+
+    Leert außerdem die Login-Sperre, die im Prozessspeicher lebt
+    (app/core/rate_limit.py) und Testfälle sonst voneinander abhängig machte."""
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as session:
         _seed_default_psp_templates(session)
+    rate_limit.reset_all()
     yield
 
 

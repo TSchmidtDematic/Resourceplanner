@@ -1,0 +1,31 @@
+# Zeilenenden vereinheitlichen. Ohne diese Datei baut Git auf Windows-
+# Arbeitsplätzen (core.autocrlf=true) CRLF in neue Shell-Skripte, Dockerfiles
+# und Compose-Dateien ein — auf Linux scheitert das dann mit Meldungen wie
+# "bash: \r: command not found" oder einem nicht auffindbaren Interpreter.
+* text=auto
+
+# Muss auf Linux mit LF ankommen, unabhängig vom Arbeitsplatz: Ein Shell-
+# Skript mit CRLF scheitert am Interpreter ("bad interpreter: ... ^M"), ein
+# Dockerfile mit CRLF schleppt in jeder RUN-Zeile ein \r mit.
+# Bewusst nicht erzwungen für .py/.yml/.ini — Python und die YAML-Parser
+# kommen mit beiden Zeilenenden zurecht, ein eol=lf würde dort nur eine
+# überflüssige Umstellung aller Arbeitskopien auslösen.
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+Caddyfile   text eol=lf
+
+# Die Windows-Startskripte bleiben bewusst CRLF.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+
+# Binärdateien nie anfassen.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.ico   binary
+*.svg   text
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.db    binary
+*.zip   binary
