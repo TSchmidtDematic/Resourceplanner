@@ -33,7 +33,6 @@ export default {
       colors: {
         gray: colors.neutral,
         blue: dematicBlue,
-        primary: dematicBlue,
         dematic: {
           gold: '#FFB517',       // zentrale Markenfarbe, immer mit schwarzer Schrift
           'gold-dark': '#E6A000',
