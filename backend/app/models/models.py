@@ -399,10 +399,10 @@ class Absence(Base):
     __tablename__ = "absences"
 
     id = Column(Integer, primary_key=True, index=True)
-    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
+    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
     absence_type = Column(Enum(AbsenceType), nullable=False, default=AbsenceType.VACATION)
-    start_date = Column(Date, nullable=False)
-    end_date = Column(Date, nullable=False)
+    start_date = Column(Date, nullable=False, index=True)
+    end_date = Column(Date, nullable=False, index=True)
     notes = Column(Text)
 
     employee = relationship("Employee", back_populates="absences")
@@ -444,17 +444,17 @@ class Booking(Base):
     __tablename__ = "bookings"
 
     id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     psp_element_id = Column(Integer, ForeignKey("psp_elements.id"), nullable=True)
 
     # Soft-Booking: employee_id=None, placeholder_name gesetzt
     # Hard-Booking: employee_id gesetzt
-    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True, index=True)
     booking_type = Column(Enum(BookingType), default=BookingType.SOFT, nullable=False)
     placeholder_name = Column(String(150), nullable=True)
 
-    start_date = Column(Date, nullable=False)
-    end_date = Column(Date, nullable=False)
+    start_date = Column(Date, nullable=False, index=True)
+    end_date = Column(Date, nullable=False, index=True)
 
     # Reisetage — Hin-/Rückreise finden am ersten/letzten Tag der Buchung statt
     travel_out = Column(Boolean, default=False, nullable=False)
