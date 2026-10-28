@@ -9,7 +9,8 @@ import {
 import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
 import { useTheme } from '../contexts/ThemeContext'
 
-const DEPT_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4', '#ef4444', '#ec4899']
+// Dematic-Farbschema: Bildfarben zuerst, dann die Themenfarben (Sample Slides 69/70)
+const DEPT_COLORS = ['#0093D0', '#8EA604', '#FFB517', '#6C1C79', '#143E51', '#A50104', '#999999']
 const FORECAST_MONTHS = 12
 
 // Auslastungs-Farbschwellen — an einer Stelle definiert, damit Chart, Tabelle
@@ -256,16 +257,16 @@ function CapacityDemandChart({ data, isLoading }: { data: UtilizationMonth[]; is
   const { t } = useTranslation()
   const { theme } = useTheme()
   const isDarkish = theme === 'dark' || theme === 'hc'
-  const axisColor = isDarkish ? '#d1d5db' : '#6b7280'
-  const gridColor = isDarkish ? '#374151' : '#f0f0f0'
-  const tooltipBg = isDarkish ? '#1f2937' : '#ffffff'
-  const tooltipBorder = isDarkish ? '#4b5563' : '#e5e7eb'
-  const tooltipText = isDarkish ? '#f3f4f6' : '#111827'
+  const axisColor = isDarkish ? '#cccccc' : '#808080'
+  const gridColor = isDarkish ? '#333333' : '#e5e5e5'
+  const tooltipBg = isDarkish ? '#262626' : '#ffffff'
+  const tooltipBorder = isDarkish ? '#525252' : '#e5e5e5'
+  const tooltipText = isDarkish ? '#f5f5f5' : '#000000'
   // Dieselben Farben wie DEPT_COLORS[0]/[1] weiter oben — keine neue Palette,
   // sondern zwei bereits im Dashboard verwendete Farbtöne semantisch
   // wiederverwendet (Grün = Kapazität/verfügbar, Blau = Bedarf).
-  const availableColor = '#10b981'
-  const requiredColor = '#3b82f6'
+  const availableColor = '#8EA604'
+  const requiredColor = '#0093D0'
 
   if (isLoading) return (
     <div className="card h-40 flex items-center justify-center text-gray-400 dark:text-gray-500 hc:text-gray-300 text-sm">
@@ -320,11 +321,13 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
   const [viewMode, setViewMode] = useState<'pct' | 'hours'>('pct')
   const { theme } = useTheme()
   const isDarkish = theme === 'dark' || theme === 'hc'
-  const axisColor = isDarkish ? '#d1d5db' : '#6b7280'
-  const gridColor = isDarkish ? '#374151' : '#f0f0f0'
-  const tooltipBg = isDarkish ? '#1f2937' : '#ffffff'
-  const tooltipBorder = isDarkish ? '#4b5563' : '#e5e7eb'
-  const tooltipText = isDarkish ? '#f3f4f6' : '#111827'
+  const axisColor = isDarkish ? '#cccccc' : '#808080'
+  const gridColor = isDarkish ? '#333333' : '#e5e5e5'
+  const tooltipBg = isDarkish ? '#262626' : '#ffffff'
+  const tooltipBorder = isDarkish ? '#525252' : '#e5e5e5'
+  const tooltipText = isDarkish ? '#f5f5f5' : '#000000'
+  // Dematic Red ist auf dunklem Grund zu kontrastarm, dort helleres Rot
+  const overbookedColor = isDarkish ? '#ef4444' : '#A50104'
 
   if (isLoading) return (
     <div className="card h-40 flex items-center justify-center text-gray-400 dark:text-gray-500 hc:text-gray-300 text-sm">
@@ -414,9 +417,9 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
           {viewMode === 'pct' && (
             <ReferenceLine
               y={100}
-              stroke="#ef4444"
+              stroke={overbookedColor}
               strokeDasharray="5 3"
-              label={{ value: t('dashboard.overbooked'), position: 'right', fill: '#ef4444', fontSize: 11 }}
+              label={{ value: t('dashboard.overbooked'), position: 'right', fill: overbookedColor, fontSize: 11 }}
             />
           )}
           {forecastBoundaryLabel && (
@@ -444,7 +447,7 @@ function UtilizationChart({ data, isLoading }: { data: UtilizationMonth[]; isLoa
             <Line
               dataKey="capacity"
               name={t('dashboard.capacityLine')}
-              stroke="#ef4444"
+              stroke={overbookedColor}
               strokeDasharray="5 3"
               strokeWidth={2}
               dot={{ r: 3 }}

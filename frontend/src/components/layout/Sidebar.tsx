@@ -43,7 +43,7 @@ export default function Sidebar() {
 
   return (
     <aside className="w-64 min-h-screen bg-gray-900 text-white flex flex-col hc:border-r-2 hc:border-white">
-      <div className="px-6 py-5 border-b border-gray-700 hc:border-b-2 hc:border-white">
+      <div className="px-6 py-5 border-b-4 border-dematic-gold hc:border-b-2 hc:border-white">
         <h1 className="text-lg font-bold text-white">Resource Planner</h1>
         <p className="text-xs text-gray-400 hc:text-gray-200 mt-0.5">{t('nav.subtitle')}</p>
       </div>
@@ -57,7 +57,7 @@ export default function Sidebar() {
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black hc:border-2 hc:border-white'
+                  ? 'bg-dematic-gold text-black hc:bg-blue-300 hc:text-black hc:border-2 hc:border-white'
                   : 'text-gray-300 hover:bg-gray-800 hover:text-white hc:text-white hc:hover:bg-gray-800'
               }`
             }
@@ -73,8 +73,8 @@ export default function Sidebar() {
         {user && (
           <>
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center
-                text-xs font-bold text-white shrink-0 hc:bg-blue-300 hc:text-black hc:border hc:border-white">
+              <div className="w-8 h-8 rounded-full bg-dematic-gold flex items-center justify-center
+                text-xs font-bold text-black shrink-0 hc:bg-blue-300 hc:text-black hc:border hc:border-white">
                 {user.first_name[0]}{user.last_name[0]}
               </div>
               <div className="flex-1 min-w-0">
@@ -96,7 +96,7 @@ export default function Sidebar() {
                   onClick={() => i18n.changeLanguage(lang)}
                   className={`text-xs px-2 py-0.5 rounded font-mono uppercase transition-colors ${
                     i18n.language === lang
-                      ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black hc:border hc:border-white'
+                      ? 'bg-dematic-gold text-black hc:bg-blue-300 hc:text-black hc:border hc:border-white'
                       : 'text-gray-400 hover:text-white hover:bg-gray-700 hc:text-gray-200 hc:hover:bg-gray-800'
                   }`}
                 >
@@ -115,7 +115,7 @@ export default function Sidebar() {
                   title={t(opt.labelKey)}
                   className={`text-xs px-2 py-0.5 rounded transition-colors ${
                     theme === opt.value
-                      ? 'bg-blue-600 text-white hc:bg-blue-300 hc:text-black hc:border hc:border-white'
+                      ? 'bg-dematic-gold text-black hc:bg-blue-300 hc:text-black hc:border hc:border-white'
                       : 'text-gray-400 hover:text-white hover:bg-gray-700 hc:text-gray-200 hc:hover:bg-gray-800'
                   }`}
                 >

@@ -34,10 +34,10 @@ export default function Login() {
         className="absolute inset-0 hc:hidden"
         style={{ backgroundImage: `url(${loginBackground})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       />
-      <div className="absolute inset-0 bg-slate-950/70 hc:hidden" />
-      <div className="relative z-10 bg-white dark:bg-gray-900 hc:bg-black hc:border-2 hc:border-white rounded-2xl shadow-xl w-full max-w-sm p-8">
+      <div className="absolute inset-0 bg-black/70 hc:hidden" />
+      <div className="relative z-10 bg-white dark:bg-gray-900 hc:bg-black hc:border-2 hc:border-white rounded-2xl shadow-xl w-full max-w-sm p-8 border-t-4 border-dematic-gold">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-600 dark:bg-blue-500 hc:bg-blue-300 hc:border-2 hc:border-white rounded-xl mb-4">
+          <div className="inline-flex items-center justify-center w-14 h-14 bg-dematic-gold hc:bg-blue-300 hc:border-2 hc:border-white rounded-xl mb-4">
             <span className="text-2xl">📅</span>
           </div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">Resource Planner</h1>
