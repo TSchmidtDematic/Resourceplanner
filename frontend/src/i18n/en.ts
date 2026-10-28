@@ -3,6 +3,7 @@ const en = {
     save: 'Save',
     saving: 'Saving...',
     saved: 'Saved',
+    confirm: 'Confirm',
     cancel: 'Cancel',
     close: 'Close',
     delete: 'Delete',

@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns'
 import { bookingApi } from '../../api/endpoints'
 import { BookingTypeBadge } from '../shared/StatusBadge'
 import type { GanttBooking } from '../../types'
+import { notify } from '../shared/Feedback'
 
 interface Props {
   isOpen: boolean
@@ -30,7 +31,7 @@ export default function BookingViewModal({ isOpen, onClose, booking, currentUser
       qc.invalidateQueries({ queryKey: ['my-gantt'] })
       onClose()
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   if (!booking) return null

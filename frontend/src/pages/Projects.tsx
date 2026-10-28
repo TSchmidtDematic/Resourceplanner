@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { Booking, ProjectList, ProjectStatus } from '../types'
 import { format, differenceInCalendarDays, parseISO } from 'date-fns'
+import { notify } from '../components/shared/Feedback'
 
 const STATUS_KEYS = ['', 'PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const
 const ASSIGNMENT_WARNING_STATUSES: ProjectStatus[] = ['PLANNING', 'ACTIVE', 'ON_HOLD']
@@ -90,7 +91,7 @@ export default function Projects() {
   const archiveMutation = useMutation({
     mutationFn: ({ id, archived }: { id: number; archived: boolean }) => projectApi.update(id, { is_archived: archived }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   type SortKey = 'number' | 'name' | 'client' | 'machineType' | 'start' | 'status'
@@ -152,7 +153,7 @@ export default function Projects() {
   const createMutation = useMutation({
     mutationFn: projectApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['projects'] }); setShowForm(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {

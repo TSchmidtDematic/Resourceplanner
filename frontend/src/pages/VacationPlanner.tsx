@@ -10,6 +10,7 @@ import { ABSENCE_COLORS, ABSENCE_ICONS } from '../components/gantt/GanttChart'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import type { Absence, EmployeeCountry } from '../types'
+import { notify } from '../components/shared/Feedback'
 
 const COUNTRY_FLAGS: Record<EmployeeCountry, string> = { DE: '🇩🇪', ES: '🇪🇸', LT: '🇱🇹' }
 
@@ -153,7 +154,7 @@ export default function VacationPlanner() {
       qc.invalidateQueries({ queryKey: ['absences', employeeId] })
       qc.invalidateQueries({ queryKey: ['gantt'] })
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function dateStrFor(month: number, day: number): string {

@@ -3,6 +3,7 @@ const lt = {
     save: 'Išsaugoti',
     saving: 'Saugoma...',
     saved: 'Išsaugota',
+    confirm: 'Patvirtinti',
     cancel: 'Atšaukti',
     close: 'Uždaryti',
     delete: 'Ištrinti',

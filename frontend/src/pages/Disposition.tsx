@@ -14,6 +14,7 @@ import BookingViewModal from '../components/gantt/BookingViewModal'
 import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { GanttBooking, Absence } from '../types'
+import { askConfirm, notify } from '../components/shared/Feedback'
 
 type ViewMode = 'month' | 'week'
 const VIEW_RANGES: Record<ViewMode, number> = { month: 4, week: 6 }
@@ -189,9 +190,9 @@ export default function Disposition() {
     mutationFn: holidayApi.seedGermany,
     onSuccess: (result: any) => {
       qc.invalidateQueries({ queryKey: ['gantt'] })
-      alert(t('disposition.seedSuccess', { added: result.added, total: result.total }))
+      notify(t('disposition.seedSuccess', { added: result.added, total: result.total }), 'success')
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleNewBooking() {
@@ -235,7 +236,7 @@ export default function Disposition() {
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof bookingApi.update>[1] }) =>
       bookingApi.update(id, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['gantt'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleResizeBooking(booking: GanttBooking, edge: 'start' | 'end', deltaDays: number) {
@@ -279,7 +280,7 @@ export default function Disposition() {
       qc.invalidateQueries({ queryKey: ['gantt'] })
       qc.invalidateQueries({ queryKey: ['absences'] })
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleMoveAbsence(absence: Absence, deltaDays: number, newEmployeeId?: number) {
@@ -334,15 +335,15 @@ export default function Disposition() {
       setSelectedKeys(new Set())
       setBulkShiftDays('')
       const failed = settled.filter(r => r.status === 'rejected').length
-      if (failed > 0) alert(t('disposition.bulkMovePartialError', { failed, total: settled.length }))
+      if (failed > 0) notify(t('disposition.bulkMovePartialError', { failed, total: settled.length }))
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
-  function handleBulkMove() {
+  async function handleBulkMove() {
     const days = Number(bulkShiftDays)
     if (!days || selectedKeys.size === 0) return
-    if (!confirm(t('disposition.bulkMoveConfirm', { count: selectedKeys.size, days }))) return
+    if (!await askConfirm(t('disposition.bulkMoveConfirm', { count: selectedKeys.size, days }))) return
     bulkMoveMutation.mutate(days)
   }
 

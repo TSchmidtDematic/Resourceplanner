@@ -7,6 +7,7 @@ import { EquipmentStatusBadge } from '../components/shared/StatusBadge'
 import { useAuth } from '../contexts/AuthContext'
 import type { Equipment as EquipmentT, EquipmentStatus, ProjectList as ProjectListT } from '../types'
 import { format, differenceInDays, parseISO } from 'date-fns'
+import { notify } from '../components/shared/Feedback'
 
 const STATUS_OPTIONS: EquipmentStatus[] = ['OK', 'IN_USE', 'DEFECT', 'IN_INSPECTION', 'RETIRED']
 
@@ -40,7 +41,7 @@ export default function Equipment() {
   const createMutation = useMutation({
     mutationFn: equipmentApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['equipment'] }); setShowForm(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -57,7 +58,7 @@ export default function Equipment() {
       notes: d.notes || undefined,
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['equipment'] }); setEditingId(null) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   // Projektzuordnung ist immer direkt änderbar, unabhängig vom Bearbeiten-Modus
@@ -65,7 +66,7 @@ export default function Equipment() {
     mutationFn: ({ id, assigned_project_id }: { id: number; assigned_project_id: number | null }) =>
       equipmentApi.update(id, { assigned_project_id }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['equipment'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function startEdit(eq: EquipmentT) {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import loginBackground from '../assets/login-background.jpg'
+import { CalendarDaysIcon } from '@heroicons/react/24/outline'
 
 export default function Login() {
   const { login } = useAuth()
@@ -38,7 +39,7 @@ export default function Login() {
       <div className="relative z-10 bg-white dark:bg-gray-900 hc:bg-black hc:border-2 hc:border-white rounded-2xl shadow-xl w-full max-w-sm p-8 border-t-4 border-dematic-gold">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 bg-dematic-gold hc:bg-blue-300 hc:border-2 hc:border-white rounded-xl mb-4">
-            <span className="text-2xl">📅</span>
+            <CalendarDaysIcon className="w-8 h-8 text-black" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">Resource Planner</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mt-1">{t('auth.loginSubtitle')}</p>

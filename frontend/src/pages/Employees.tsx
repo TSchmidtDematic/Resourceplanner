@@ -9,6 +9,7 @@ import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import { localizedName } from '../utils/localizedName'
 import type { EmployeeList, UserRole } from '../types'
+import { askConfirm, notify } from '../components/shared/Feedback'
 
 function workDaysPerWeek(dayOff: number | '') {
   return dayOff === '' ? 5 : 4
@@ -123,26 +124,26 @@ export default function Employees() {
       setShowForm(false)
       resetHoursForm()
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deactivateMutation = useMutation({
     mutationFn: employeeApi.deactivate,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const reactivateMutation = useMutation({
     mutationFn: employeeApi.reactivate,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deletePermanentlyMutation = useMutation({
     mutationFn: employeeApi.deletePermanently,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employees'] }),
     onError: (err: any) => {
-      alert(err?.response?.data?.detail || t('employees.deleteError'))
+      notify(err?.response?.data?.detail || t('employees.deleteError'))
     },
   })
 
@@ -386,8 +387,8 @@ export default function Employees() {
                     </Link>
                     {emp.is_active ? (
                       <button
-                        onClick={() => {
-                          if (confirm(t('employees.deactivateConfirm', { name: emp.last_name })))
+                        onClick={async () => {
+                          if (await askConfirm(t('employees.deactivateConfirm', { name: emp.last_name })))
                             deactivateMutation.mutate(emp.id)
                         }}
                         className="text-red-500 dark:text-red-400 hc:text-red-400 hover:underline"
@@ -397,8 +398,8 @@ export default function Employees() {
                     ) : (
                       <>
                         <button
-                          onClick={() => {
-                            if (confirm(t('employees.reactivateConfirm', { name: emp.last_name })))
+                          onClick={async () => {
+                            if (await askConfirm(t('employees.reactivateConfirm', { name: emp.last_name })))
                               reactivateMutation.mutate(emp.id)
                           }}
                           className="text-green-600 dark:text-green-400 hc:text-green-400 hover:underline mr-4"
@@ -407,8 +408,8 @@ export default function Employees() {
                         </button>
                         {isAdmin && (
                           <button
-                            onClick={() => {
-                              if (confirm(t('employees.deletePermanentlyConfirm', { name: emp.last_name })))
+                            onClick={async () => {
+                              if (await askConfirm(t('employees.deletePermanentlyConfirm', { name: emp.last_name })))
                                 deletePermanentlyMutation.mutate(emp.id)
                             }}
                             className="text-red-700 dark:text-red-400 hc:text-red-400 hover:underline"

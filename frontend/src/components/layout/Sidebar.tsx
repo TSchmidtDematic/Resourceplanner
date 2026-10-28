@@ -4,25 +4,30 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme, type Theme } from '../../contexts/ThemeContext'
 import ChangePasswordModal from './ChangePasswordModal'
+import {
+  ArrowRightStartOnRectangleIcon, BuildingOffice2Icon, CalendarDaysIcon, ChartBarIcon, Cog6ToothIcon,
+  DocumentChartBarIcon, EyeIcon, GlobeAltIcon, KeyIcon, MoonIcon, SunIcon, SwatchIcon, UsersIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline'
 import type { UserRole } from '../../types'
 
-const THEME_OPTIONS: { value: Theme; icon: string; labelKey: string }[] = [
-  { value: 'light', icon: '☀️', labelKey: 'nav.themeLight' },
-  { value: 'dark',  icon: '🌙', labelKey: 'nav.themeDark' },
-  { value: 'hc',    icon: '◐', labelKey: 'nav.themeHighContrast' },
+const THEME_OPTIONS: { value: Theme; icon: typeof SunIcon; labelKey: string }[] = [
+  { value: 'light', icon: SunIcon, labelKey: 'nav.themeLight' },
+  { value: 'dark',  icon: MoonIcon, labelKey: 'nav.themeDark' },
+  { value: 'hc',    icon: EyeIcon, labelKey: 'nav.themeHighContrast' },
 ]
 
 // Auch von App.tsx verwendet (RequireRole), damit Navigation und Routen-Zugriff
 // nicht auseinanderlaufen können.
 export const ALL_NAV = [
-  { to: '/',                key: 'dashboard',       icon: '📊', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/disposition',     key: 'disposition',     icon: '📅', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/vacation-planner',key: 'vacationPlanner', icon: '🏖️', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/employees',       key: 'employees',       icon: '👷', roles: ['ADMIN', 'PLANNER'] },
-  { to: '/projects',        key: 'projects',        icon: '🏗️', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/equipment',       key: 'equipment',       icon: '🔧', roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/reports',         key: 'reports',         icon: '📑', roles: ['ADMIN', 'PLANNER'] },
-  { to: '/master',          key: 'masterData',      icon: '⚙️', roles: ['ADMIN'] },
+  { to: '/',                key: 'dashboard',       icon: ChartBarIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
+  { to: '/disposition',     key: 'disposition',     icon: CalendarDaysIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
+  { to: '/vacation-planner',key: 'vacationPlanner', icon: SunIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
+  { to: '/employees',       key: 'employees',       icon: UsersIcon, roles: ['ADMIN', 'PLANNER'] },
+  { to: '/projects',        key: 'projects',        icon: BuildingOffice2Icon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
+  { to: '/equipment',       key: 'equipment',       icon: WrenchScrewdriverIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
+  { to: '/reports',         key: 'reports',         icon: DocumentChartBarIcon, roles: ['ADMIN', 'PLANNER'] },
+  { to: '/master',          key: 'masterData',      icon: Cog6ToothIcon, roles: ['ADMIN'] },
 ] as const
 
 const ROLE_COLORS: Record<UserRole, string> = {
@@ -62,7 +67,7 @@ export default function Sidebar() {
               }`
             }
           >
-            <span className="text-base">{item.icon}</span>
+            <item.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
             {t(`nav.${item.key}`)}
           </NavLink>
         ))}
@@ -89,7 +94,7 @@ export default function Sidebar() {
 
             {/* Language switcher */}
             <div className="flex gap-1 items-center">
-              <span className="text-xs text-gray-500 hc:text-gray-300 mr-1">🌐</span>
+              <GlobeAltIcon className="w-4 h-4 text-gray-500 hc:text-gray-300 mr-1" aria-hidden="true" />
               {(['de', 'en', 'es', 'lt'] as const).map(lang => (
                 <button
                   key={lang}
@@ -107,19 +112,20 @@ export default function Sidebar() {
 
             {/* Theme switcher */}
             <div className="flex gap-1 items-center">
-              <span className="text-xs text-gray-500 hc:text-gray-300 mr-1">🎨</span>
+              <SwatchIcon className="w-4 h-4 text-gray-500 hc:text-gray-300 mr-1" aria-hidden="true" />
               {THEME_OPTIONS.map(opt => (
                 <button
                   key={opt.value}
                   onClick={() => setTheme(opt.value)}
                   title={t(opt.labelKey)}
+                  aria-label={t(opt.labelKey)}
                   className={`text-xs px-2 py-0.5 rounded transition-colors ${
                     theme === opt.value
                       ? 'bg-dematic-gold text-black hc:bg-blue-300 hc:text-black hc:border hc:border-white'
                       : 'text-gray-400 hover:text-white hover:bg-gray-700 hc:text-gray-200 hc:hover:bg-gray-800'
                   }`}
                 >
-                  {opt.icon}
+                  <opt.icon className="w-4 h-4" aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -129,14 +135,14 @@ export default function Sidebar() {
               className="w-full text-left text-xs text-gray-400 hover:text-white hc:text-gray-200
                 flex items-center gap-2 px-1 py-1 rounded hover:bg-gray-800 hc:hover:bg-gray-800 transition-colors"
             >
-              <span>🔑</span> {t('nav.changePassword')}
+              <KeyIcon className="w-4 h-4" aria-hidden="true" /> {t('nav.changePassword')}
             </button>
             <button
               onClick={logout}
               className="w-full text-left text-xs text-gray-400 hover:text-white hc:text-gray-200
                 flex items-center gap-2 px-1 py-1 rounded hover:bg-gray-800 hc:hover:bg-gray-800 transition-colors"
             >
-              <span>→</span> {t('nav.logout')}
+              <ArrowRightStartOnRectangleIcon className="w-4 h-4" aria-hidden="true" /> {t('nav.logout')}
             </button>
           </>
         )}

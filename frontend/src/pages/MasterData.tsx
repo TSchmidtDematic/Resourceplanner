@@ -7,6 +7,7 @@ import { format, parseISO } from 'date-fns'
 import { localizedName } from '../utils/localizedName'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
+import { askConfirm, notify } from '../components/shared/Feedback'
 
 type Tab = 'skills' | 'machines' | 'lhd' | 'departments' | 'locations' | 'psp' | 'planning' | 'holidays' | 'schoolHolidays' | 'backup'
 
@@ -82,7 +83,7 @@ function useCrudList<T extends { id: number }, TCreate, TUpdate = TCreate>(opts:
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
 
-  const onError = (err: any) => alert(err?.response?.data?.detail || t('common.errorSave'))
+  const onError = (err: any) => notify(err?.response?.data?.detail || t('common.errorSave'))
   const invalidate = () => qc.invalidateQueries({ queryKey: opts.queryKey })
 
   const createMutation = useMutation({
@@ -103,8 +104,8 @@ function useCrudList<T extends { id: number }, TCreate, TUpdate = TCreate>(opts:
     onError,
   })
 
-  function remove(id: number, confirmMsg: string) {
-    if (confirm(confirmMsg)) deleteMutation.mutate(id)
+  async function remove(id: number, confirmMsg: string) {
+    if (await askConfirm(confirmMsg)) deleteMutation.mutate(id)
   }
 
   return { items, isLoading, showForm, setShowForm, editingId, setEditingId, createMutation, updateMutation, deleteMutation, remove }
@@ -799,7 +800,7 @@ function PlanningTab() {
   const saveMutation = useMutation({
     mutationFn: (d: PlanningSettings) => masterApi.updatePlanningSettings(d),
     onSuccess: data => { setForm(data); qc.invalidateQueries({ queryKey: ['planning-settings'] }) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   if (!active) return <div className="text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</div>
@@ -975,12 +976,12 @@ function HolidaysTab() {
   const createMutation = useMutation({
     mutationFn: holidayApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['holidays'] }); setShowForm(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deleteMutation = useMutation({
     mutationFn: holidayApi.delete,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['holidays'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const importMutation = useMutation({
     mutationFn: () => holidayApi.importIcs(importCountry, importState || undefined, importFile!),
@@ -1092,7 +1093,7 @@ function HolidaysTab() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
-                      onClick={() => { if (confirm(t('masterData.deleteHolidayConfirm'))) deleteMutation.mutate(h.id) }}
+                      onClick={async () => { if (await askConfirm(t('masterData.deleteHolidayConfirm'))) deleteMutation.mutate(h.id) }}
                       className="text-red-600 dark:text-red-400 hc:text-red-400 hover:underline text-xs"
                     >
                       {t('common.delete')}
@@ -1131,12 +1132,12 @@ function SchoolHolidaysTab() {
   const createMutation = useMutation({
     mutationFn: schoolHolidayApi.create,
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['school-holidays'] }); setShowForm(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deleteMutation = useMutation({
     mutationFn: schoolHolidayApi.delete,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['school-holidays'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const importMutation = useMutation({
     mutationFn: () => schoolHolidayApi.importIcs(importCountry, importState || undefined, importFile!),
@@ -1262,7 +1263,7 @@ function SchoolHolidaysTab() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
-                      onClick={() => { if (confirm(t('masterData.deleteSchoolHolidayConfirm'))) deleteMutation.mutate(h.id) }}
+                      onClick={async () => { if (await askConfirm(t('masterData.deleteSchoolHolidayConfirm'))) deleteMutation.mutate(h.id) }}
                       className="text-red-600 dark:text-red-400 hc:text-red-400 hover:underline text-xs"
                     >
                       {t('common.delete')}
@@ -1305,7 +1306,7 @@ function BackupTab() {
   const saveMutation = useMutation({
     mutationFn: (d: BackupSettings) => backupApi.updateSettings(d),
     onSuccess: data => { setForm(data); qc.invalidateQueries({ queryKey: ['backup-settings'] }) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const runNowMutation = useMutation({
@@ -1315,7 +1316,7 @@ function BackupTab() {
       qc.invalidateQueries({ queryKey: ['backup-settings'] })
       qc.invalidateQueries({ queryKey: ['backup-list'] })
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function afterRestoreSuccess() {
@@ -1497,7 +1498,7 @@ function BackupTab() {
                   <td className="px-3 py-2 text-right">
                     <button
                       className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hc:text-red-400 hc:hover:text-red-300 text-xs"
-                      onClick={() => { if (confirm(t('backup.restoreConfirm'))) restoreExistingMutation.mutate(b.filename) }}
+                      onClick={async () => { if (await askConfirm(t('backup.restoreConfirm'))) restoreExistingMutation.mutate(b.filename) }}
                       disabled={restoreExistingMutation.isPending}
                     >
                       {t('backup.restore')}
@@ -1523,8 +1524,8 @@ function BackupTab() {
           <button
             className="btn-secondary shrink-0"
             disabled={!uploadFile || restoreUploadMutation.isPending}
-            onClick={() => {
-              if (uploadFile && confirm(t('backup.restoreConfirm'))) restoreUploadMutation.mutate(uploadFile)
+            onClick={async () => {
+              if (uploadFile && await askConfirm(t('backup.restoreConfirm'))) restoreUploadMutation.mutate(uploadFile)
             }}
           >
             {t('backup.uploadButton')}

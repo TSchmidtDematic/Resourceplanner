@@ -11,6 +11,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { localizedName } from '../../utils/localizedName'
 import BookingHistoryList from './BookingHistoryList'
 import type { Booking, BookingType, WorkLocation, PSPElement, ValidateResponse, AbsenceType } from '../../types'
+import { askConfirm } from '../shared/Feedback'
 
 type EntryKind = BookingType | 'ABSENCE'
 const ABSENCE_TYPES: AbsenceType[] = ['VACATION', 'SICK', 'OTHER']
@@ -793,8 +794,8 @@ export default function BookingModal({
                     <button
                       type="button"
                       className="btn-danger"
-                      onClick={() => {
-                        if (confirm(t('bookingModal.deleteConfirm')))
+                      onClick={async () => {
+                        if (await askConfirm(t('bookingModal.deleteConfirm')))
                           deleteMutation.mutate(editBooking!.id)
                       }}
                       disabled={deleteMutation.isPending}

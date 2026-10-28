@@ -10,6 +10,7 @@ import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import { localizedName } from '../utils/localizedName'
 import type { UserRole, GermanState, EmployeeCountry } from '../types'
+import { notify } from '../components/shared/Feedback'
 
 interface EditForm {
   first_name: string
@@ -69,7 +70,7 @@ export default function EmployeeDetail() {
       qc.invalidateQueries({ queryKey: ['gantt'] })
       setEditForm(null)
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const setPasswordMutation = useMutation({
@@ -81,12 +82,12 @@ export default function EmployeeDetail() {
   const addSkillMutation = useMutation({
     mutationFn: (d: any) => employeeApi.addSkill(empId, d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['employee', empId] }); setShowSkillForm(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const removeSkillMutation = useMutation({
     mutationFn: (sid: number) => employeeApi.removeSkill(empId, sid),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['employee', empId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   if (isLoading) return <div className="p-8 text-gray-500 dark:text-gray-400 hc:text-gray-200">{t('common.loading')}</div>

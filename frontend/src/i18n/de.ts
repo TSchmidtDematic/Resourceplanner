@@ -3,6 +3,7 @@ const de = {
     save: 'Speichern',
     saving: 'Wird gespeichert...',
     saved: 'Gespeichert',
+    confirm: 'Bestätigen',
     cancel: 'Abbrechen',
     close: 'Schließen',
     delete: 'Löschen',
