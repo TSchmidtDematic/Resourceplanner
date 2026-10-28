@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.models import Absence, Employee, UserRole
-from app.core.deps import get_current_user
+from app.core.deps import ensure_self_or_planner, get_current_user
 from app.schemas.schemas import AbsenceCreate, AbsenceUpdate, AbsenceRead
 from app.api.endpoints.gantt import _build_absence_read
 
@@ -13,13 +13,10 @@ router = APIRouter()
 
 
 def _ensure_own_or_planner(current_user: Employee, target_employee_id: int) -> None:
-    """Mitarbeiter (RESOURCE) dürfen nur ihre eigenen Abwesenheiten verwalten;
-    Planer und Admins dürfen das für jeden Mitarbeiter."""
-    if current_user.role == UserRole.RESOURCE and current_user.id != target_employee_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Mitarbeiter können nur eigene Abwesenheiten verwalten.",
-        )
+    ensure_self_or_planner(
+        current_user, target_employee_id,
+        "Mitarbeiter können nur eigene Abwesenheiten verwalten.",
+    )
 
 
 @router.get("/", response_model=List[AbsenceRead])

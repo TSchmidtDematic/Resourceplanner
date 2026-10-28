@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -11,7 +11,7 @@ from app.core.clock import utc_now
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.models import Employee, UserRole, GermanState, EmployeeCountry
-from app.core.security import verify_password, hash_password, create_access_token, ACCESS_TOKEN_COOKIE
+from app.core.security import verify_password, hash_password, create_access_token, decode_token, ACCESS_TOKEN_COOKIE
 from app.core.deps import get_current_user, require_admin
 
 router = APIRouter()
@@ -109,7 +109,12 @@ def login(
         )
 
     rate_limit.reset(limit_key)
-    token = create_access_token({"sub": str(user.id), "role": user.role})
+    _set_login_cookie(response, user)
+    return LoginResult()
+
+
+def _set_login_cookie(response: Response, user: Employee) -> None:
+    token = create_access_token({"sub": str(user.id), "role": user.role, "ver": user.token_version})
     # httpOnly-Cookie statt Token im Response-Body: JS (und damit ein XSS-
     # Payload) kann das Token so nicht auslesen. SameSite=lax reicht als
     # CSRF-Schutz, weil Frontend und API über denselben Reverse Proxy unter
@@ -126,11 +131,22 @@ def login(
         max_age=settings.access_token_expire_minutes * 60,
         path="/",
     )
-    return LoginResult()
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response):
+def logout(
+    response: Response,
+    access_token: Optional[str] = Cookie(default=None, alias=ACCESS_TOKEN_COOKIE),
+    db: Session = Depends(get_db),
+):
+    # Cookie löschen genügt nicht: Ein kopiertes Token bliebe bis zum Ablauf
+    # gültig. Hochzählen der Version widerruft es — und damit bewusst auch
+    # die Sitzungen dieses Kontos auf anderen Geräten.
+    payload = decode_token(access_token) if access_token else None
+    user = db.get(Employee, int(payload["sub"])) if payload and payload.get("sub") else None
+    if user and payload.get("ver", 0) == user.token_version:
+        user.token_version += 1
+        db.commit()
     response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/")
 
 
@@ -169,12 +185,14 @@ def set_password(
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
     _validate_password_strength(data.new_password)
     user.password_hash = hash_password(data.new_password)
+    user.token_version += 1
     db.commit()
 
 
 @router.post("/change-password", status_code=204)
 def change_password(
     data: ChangePasswordRequest,
+    response: Response,
     current_user: Employee = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -185,4 +203,8 @@ def change_password(
         raise HTTPException(400, "Aktuelles Passwort ist falsch.")
     _validate_password_strength(data.new_password)
     current_user.password_hash = hash_password(data.new_password)
+    # Andere Sitzungen (z. B. mit dem alten Passwort auf fremdem Rechner)
+    # abmelden, die aktuelle mit neuem Token weiterführen.
+    current_user.token_version += 1
     db.commit()
+    _set_login_cookie(response, current_user)

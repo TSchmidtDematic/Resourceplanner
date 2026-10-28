@@ -185,6 +185,9 @@ class Employee(Base):
     location_id = Column(Integer, ForeignKey("locations.id"))
 
     password_hash = Column(String(200), nullable=True)
+    # Steht im Login-Token ("ver"). Hochzählen macht alle bisher ausgestellten
+    # Tokens dieses Kontos ungültig — bei Logout und Passwortwechsel.
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
     role = Column(Enum(UserRole), default=UserRole.RESOURCE, nullable=False)
     work_hours_per_week = Column(Float, default=40.0)
     hours_per_day = Column(Float, default=10.0)

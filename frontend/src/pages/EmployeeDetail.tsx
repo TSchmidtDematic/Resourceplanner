@@ -236,6 +236,7 @@ export default function EmployeeDetail() {
                 <select
                   value={editForm.role}
                   onChange={e => setEditForm({ ...editForm, role: e.target.value as UserRole })}
+                  disabled={!isAdmin}
                   className="input text-sm"
                 >
                   <option value="RESOURCE">{t('enums.role.RESOURCE')}</option>

@@ -16,9 +16,9 @@
 > - einen Reverse Proxy, der `/api/*` an Port 8000 weiterreicht (so wie
 >   `deploy/Caddyfile` es auf Linux tut), oder
 > - einen Frontend-Build mit gesetztem `VITE_API_BASE`, z. B.
->   `VITE_API_BASE=http://<server-ip>:8000/api npm run build` — dann greift
->   wieder die alte CORS-Einschränkung aus Abschnitt „Zugriff aus dem
->   Netzwerk" (Aufruf nur über IP, nicht über Servernamen).
+>   `VITE_API_BASE=http://<server-ip>:8000/api npm run build` — dann muss
+>   im Backend zusätzlich `ALLOWED_ORIGINS=http://<server-ip>` gesetzt sein.
+>   Die frühere Standardregel, die jede private IP zuließ, gibt es nicht mehr.
 >
 > Die frühere Windows-Server-Anleitung (NSSM-Dienste, IIS, Windows-Firewall)
 > steckt in der Git-Historie: `git show b17e40e:DEPLOYMENT.md`.
@@ -91,8 +91,9 @@ Im `backend`-Ordner einmalig:
 ```bash
 python seed.py
 ```
-Erstellt Grunddaten und den Standard-Admin `admin@resource-planner.de` /
-`Admin123!` — Passwort nach dem ersten Login sofort ändern.
+Erstellt Grunddaten und den Standard-Admin `admin@resource-planner.de` mit
+einem zufälligen Passwort, das einmalig ausgegeben wird — nach dem ersten
+Login sofort ändern.
 
 ### 4.5 Manuell testen, bevor der Autostart eingerichtet wird
 Backend (aus `backend`-Ordner):

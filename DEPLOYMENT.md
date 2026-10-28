@@ -138,7 +138,7 @@ Legt per Alembic das komplette Schema an und danach Abteilungen, Standorte,
 Skills, Maschinentypen, LAM-Typen sowie einen Standard-Admin:
 
 - **E-Mail:** `admin@resource-planner.de`
-- **Passwort:** `Admin123!`
+- **Passwort:** wird von `seed.py` zufällig erzeugt und einmalig in der Konsole ausgegeben
 
 **Direkt nach dem ersten Login dieses Passwort über "Passwort ändern" in der
 Seitenleiste ändern.**

@@ -207,7 +207,8 @@ export default function Employees() {
             </div>
             <div>
               <label className="label">{t('employees.role')}</label>
-              <select name="role" className="input">
+              {/* Rollen vergeben nur Admins (serverseitig in employees.py erzwungen) */}
+              <select name="role" className="input" disabled={!isAdmin}>
                 <option value="RESOURCE">{t('enums.role.RESOURCE')}</option>
                 <option value="PLANNER">{t('enums.role.PLANNER')}</option>
                 <option value="ADMIN">{t('enums.role.ADMIN')}</option>
