@@ -54,3 +54,11 @@ def test_logout_clears_cookie(client, db):
     resp = client.post("/api/auth/logout")
     assert resp.status_code == 204
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_login_email_is_case_insensitive(client, db):
+    emp = make_employee(db, role=UserRole.ADMIN, password="Secret123")
+    emp.email = "Max.Muster@Example.com"
+    db.commit()
+    resp = client.post("/api/auth/login", data={"username": " max.muster@example.com", "password": "Secret123"})
+    assert resp.status_code == 200

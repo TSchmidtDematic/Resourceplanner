@@ -3,6 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
@@ -78,7 +79,7 @@ def login(
     # Schlüssel aus Absender-IP *und* E-Mail: Eine gemeinsame Firmen-IP soll
     # nicht dazu führen, dass Fehlversuche einer Person alle anderen aussperren.
     client_ip = request.client.host if request.client else "unbekannt"
-    limit_key = f"{client_ip}|{form_data.username.lower()}"
+    limit_key = f"{client_ip}|{form_data.username.strip().lower()}"
 
     gesperrt_fuer = rate_limit.seconds_until_unblocked(limit_key)
     if gesperrt_fuer:
@@ -91,7 +92,10 @@ def login(
             headers={"Retry-After": str(gesperrt_fuer)},
         )
 
-    user = db.query(Employee).filter(Employee.email == form_data.username).first()
+    # E-Mail-Adressen sind case-insensitiv; gespeichert ist, was beim Anlegen
+    # getippt wurde ("Tobias.Schmidt@..."), angemeldet wird oft kleingeschrieben.
+    email = form_data.username.strip().lower()
+    user = db.query(Employee).filter(func.lower(Employee.email) == email).first()
     if not user or not user.password_hash or not verify_password(
         form_data.password, user.password_hash
     ):
