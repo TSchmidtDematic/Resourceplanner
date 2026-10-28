@@ -90,3 +90,80 @@ def test_password_change_revokes_old_tokens_but_keeps_session(client, db):
     assert client.get("/api/auth/me").status_code == 200
     client.cookies.set("access_token", old)
     assert client.get("/api/auth/me").status_code == 401
+
+
+# ─── Upload-Grenzen ─────────────────────────────────────────────────────────
+
+def test_ics_upload_rejects_oversized_file(client, db):
+    from app.core.ics_parser import MAX_ICS_BYTES
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    big = b"X" * (MAX_ICS_BYTES + 1)
+    for path in ("/api/holidays/import-ics", "/api/school-holidays/import-ics"):
+        resp = client.post(path, data={"country_code": "DE"}, files={"file": ("big.ics", big)})
+        assert resp.status_code == 413, (path, resp.text)
+
+
+def test_ics_upload_accepts_normal_file(client, db):
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    ics = (b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261225\r\n"
+           b"SUMMARY:Weihnachten\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+    resp = client.post("/api/holidays/import-ics", data={"country_code": "DE"}, files={"file": ("ok.ics", ics)})
+    assert resp.status_code == 200, resp.text
+
+
+def test_restore_upload_rejects_oversized_file(client, db, monkeypatch):
+    from app.api.endpoints import backup
+    monkeypatch.setattr(backup, "MAX_RESTORE_BYTES", 10)
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    resp = client.post("/api/backup/restore-upload", files={"file": ("x.db", b"0" * 11)})
+    assert resp.status_code == 413
+
+
+# ─── Protokoll für Admin-Aktionen ───────────────────────────────────────────
+
+def _log(client):
+    resp = client.get("/api/audit-log/")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_role_change_and_deactivation_are_logged(client, db):
+    target = make_employee(db, role=UserRole.RESOURCE)
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    client.put(f"/api/employees/{target.id}", json={"role": "PLANNER"})
+    client.delete(f"/api/employees/{target.id}")
+    entries = _log(client)
+    assert [e["action"] for e in entries[:2]] == ["EMPLOYEE_DEACTIVATED", "ROLE_CHANGED"]
+    assert entries[1]["details"] == "RESOURCE → PLANNER"
+
+
+def test_unchanged_role_in_form_is_not_logged(client, db):
+    target = make_employee(db, role=UserRole.RESOURCE)
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    client.put(f"/api/employees/{target.id}", json={"first_name": "Neu", "role": "RESOURCE"})
+    assert _log(client) == []
+
+
+def test_password_reset_is_logged(client, db):
+    target = make_employee(db)
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    client.post("/api/auth/set-password", json={"employee_id": target.id, "new_password": "Neues123pw"})
+    assert _log(client)[0]["action"] == "PASSWORD_RESET"
+
+
+def test_restore_is_logged_in_restored_database(client, db, tmp_path):
+    import sqlite3
+    from app.core.backup import get_live_db_path
+    login(client, make_employee(db, role=UserRole.ADMIN))
+    snapshot = tmp_path / "snapshot.db"
+    with sqlite3.connect(get_live_db_path()) as src, sqlite3.connect(snapshot) as dst:
+        src.backup(dst)
+    resp = client.post("/api/backup/restore-upload", files={"file": ("snapshot.db", snapshot.read_bytes())})
+    assert resp.status_code == 200, resp.text
+    entry = _log(client)[0]
+    assert (entry["action"], entry["target"]) == ("DB_RESTORED", "Upload: snapshot.db")
+
+
+def test_audit_log_is_admin_only(client, db):
+    login(client, make_employee(db, role=UserRole.PLANNER))
+    assert client.get("/api/audit-log/").status_code == 403

@@ -9,7 +9,7 @@ import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import { localizedName } from '../utils/localizedName'
 import type { EmployeeList, UserRole } from '../types'
-import { askConfirm, notify } from '../components/shared/Feedback'
+import { askConfirm, notify } from '../components/shared/feedbackStore'
 
 function workDaysPerWeek(dayOff: number | '') {
   return dayOff === '' ? 5 : 4

@@ -17,7 +17,7 @@ from app.core.deps import get_current_user
 from app.models.models import PSPTemplate, MachineCategory
 from app.api.endpoints import (
     master_data, employees, equipment, projects,
-    dashboard, bookings, gantt, absences, holidays, school_holidays, auth, reports, backup,
+    dashboard, bookings, gantt, absences, holidays, school_holidays, auth, reports, backup, audit,
 )
 
 
@@ -153,6 +153,7 @@ app.include_router(holidays.router,    prefix="/api/holidays",   tags=["Feiertag
 app.include_router(school_holidays.router, prefix="/api/school-holidays", tags=["Schulferien"], dependencies=_auth_dep)
 app.include_router(reports.router,        prefix="/api/reports",        tags=["Berichte"],         dependencies=_auth_dep)
 app.include_router(backup.router,         prefix="/api/backup",         tags=["Backup"],           dependencies=_auth_dep)
+app.include_router(audit.router,          prefix="/api/audit-log",      tags=["Protokoll"],        dependencies=_auth_dep)
 
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):

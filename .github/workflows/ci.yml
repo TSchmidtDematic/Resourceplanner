@@ -44,6 +44,7 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   # Startet den kompletten Stack so, wie er auf dem Server läuft, und prüft ihn

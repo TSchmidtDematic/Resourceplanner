@@ -8,7 +8,7 @@ from app.db.database import get_db
 from app.models.models import Employee, PublicHoliday
 from app.core.deps import require_admin
 from app.core.german_holidays import german_holidays_for_years
-from app.core.ics_parser import parse_ics_events
+from app.core.ics_parser import read_ics_upload, parse_ics_events
 from app.schemas.schemas import PublicHolidayCreate, PublicHolidayRead
 
 _admin = Depends(require_admin)
@@ -73,11 +73,7 @@ async def import_ics(
     beliebiges Land (z.B. Spanien, Litauen) — für Deutschland gibt es mit
     /seed-germany bereits eine berechnete, feinere Alternative je Bundesland,
     dieser generische Import funktioniert aber genauso für DE."""
-    raw = await file.read()
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("latin-1")
+    text = await read_ics_upload(file)
 
     events = parse_ics_events(text)
     if not events:

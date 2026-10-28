@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns'
 import { bookingApi } from '../../api/endpoints'
 import { BookingTypeBadge } from '../shared/StatusBadge'
 import type { GanttBooking } from '../../types'
-import { notify } from '../shared/Feedback'
+import { notify } from '../shared/feedbackStore'
 
 interface Props {
   isOpen: boolean

@@ -547,3 +547,18 @@ class BackupSettings(Base):
     last_run_at = Column(DateTime, nullable=True)
     last_run_status = Column(String(20), nullable=True)   # "OK" / "ERROR"
     last_run_message = Column(String(500), nullable=True)
+
+
+class AuditLog(Base):
+    """Nachvollziehbarkeit sicherheitsrelevanter Admin-Aktionen (Rollen,
+    Passwort-Resets, Konten, Wiederherstellungen). Name des Handelnden wird
+    mitgespeichert, damit der Eintrag auch nach Löschen des Kontos lesbar bleibt."""
+    __tablename__ = "audit_log"
+
+    id = Column(Integer, primary_key=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False, index=True)
+    actor_id = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    actor_name = Column(String(200), nullable=False)
+    action = Column(String(50), nullable=False)
+    target = Column(String(200), nullable=True)
+    details = Column(String(500), nullable=True)

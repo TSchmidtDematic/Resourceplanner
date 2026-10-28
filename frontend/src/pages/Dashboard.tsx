@@ -8,6 +8,7 @@ import {
 } from 'recharts'
 import { dashboardApi, type UtilizationMonth, type ProjectKpi } from '../api/endpoints'
 import { useTheme } from '../contexts/ThemeContext'
+import { ArrowTrendingUpIcon, ExclamationTriangleIcon, BanknotesIcon, BuildingOffice2Icon, CalendarDaysIcon, ClockIcon, UsersIcon } from '@heroicons/react/24/outline'
 
 // Dematic-Farbschema: Bildfarben zuerst, dann die Themenfarben (Sample Slides 69/70)
 const DEPT_COLORS = ['#0093D0', '#8EA604', '#FFB517', '#6C1C79', '#143E51', '#A50104', '#999999']
@@ -57,12 +58,12 @@ export default function Dashboard() {
       <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white mb-6">{t('dashboard.title')}</h2>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-        <StatCard label={t('dashboard.activeEmployees')} value={data?.total_employees ?? 0} icon="👷" color="blue" to="/employees" />
-        <StatCard label={t('dashboard.activeProjects')} value={data?.active_projects ?? 0} icon="🏗️" color="green" to="/projects" />
+        <StatCard label={t('dashboard.activeEmployees')} value={data?.total_employees ?? 0} icon={UsersIcon} color="blue" to="/employees" />
+        <StatCard label={t('dashboard.activeProjects')} value={data?.active_projects ?? 0} icon={BuildingOffice2Icon} color="green" to="/projects" />
         <StatCard
           label={t('dashboard.equipmentWarnings')}
           value={data?.equipment_warnings.length ?? 0}
-          icon="⚠️"
+          icon={ExclamationTriangleIcon}
           color={data?.equipment_warnings.length ? 'red' : 'gray'}
           to="/equipment?warning=1"
         />
@@ -72,21 +73,21 @@ export default function Dashboard() {
         <StatCard
           label={t('dashboard.projectsOverBudget')}
           value={overBudgetCount}
-          icon="💸"
+          icon={BanknotesIcon}
           color={overBudgetCount ? 'red' : 'gray'}
           to="/projects?filter=over_budget"
         />
         <StatCard
           label={t('dashboard.projectsOverSchedule')}
           value={overScheduleCount}
-          icon="📅"
+          icon={CalendarDaysIcon}
           color={overScheduleCount ? 'yellow' : 'gray'}
           to="/projects?filter=over_schedule"
         />
         <StatCard
           label={t('dashboard.capacityWarning')}
           value={futureOverloadedDepts.size}
-          icon="🔮"
+          icon={ArrowTrendingUpIcon}
           color={futureOverloadedDepts.size ? 'yellow' : 'gray'}
           to="/disposition"
         />
@@ -227,7 +228,7 @@ function ProjectKpiTable({ projects }: { projects: ProjectKpi[] }) {
               <td className="px-3 py-2">
                 <div className="flex gap-1.5 flex-wrap">
                   {p.is_over_budget && <span className="badge-red">⚠ {t('dashboard.flagOverBudget')}</span>}
-                  {p.is_over_schedule && <span className="badge-yellow">📅 {t('dashboard.flagOverSchedule')}</span>}
+                  {p.is_over_schedule && <span className="badge-yellow"><ClockIcon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />{t('dashboard.flagOverSchedule')}</span>}
                   {!p.is_over_budget && !p.is_over_schedule && <span className="text-gray-400 dark:text-gray-500 hc:text-gray-300">–</span>}
                 </div>
               </td>
@@ -538,7 +539,8 @@ function UtilizationTooltip({ active, label, data, colorFor, tooltipBg, tooltipB
   )
 }
 
-function StatCard({ label, value, icon, color, to }: { label: string; value: number; icon: string; color: string; to?: string }) {
+function StatCard({ label, value, icon, color, to }: { label: string; value: number; icon: typeof UsersIcon; color: string; to?: string }) {
+  const Icon = icon
   const colorMap: Record<string, string> = {
     blue: 'bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800 hc:bg-black hc:border-2 hc:border-blue-400',
     green: 'bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800 hc:bg-black hc:border-2 hc:border-green-400',
@@ -549,7 +551,7 @@ function StatCard({ label, value, icon, color, to }: { label: string; value: num
   const content = (
     <>
       <div className="flex items-center gap-3 mb-2">
-        <span className="text-2xl">{icon}</span>
+        <Icon className="w-7 h-7 text-gray-700 dark:text-gray-300 hc:text-white" aria-hidden="true" />
         <span className="text-3xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">{value}</span>
       </div>
       <p className="text-sm text-gray-600 dark:text-gray-400 hc:text-gray-200">{label}</p>

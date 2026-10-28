@@ -10,7 +10,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { Booking, ProjectList, ProjectStatus } from '../types'
 import { format, differenceInCalendarDays, parseISO } from 'date-fns'
-import { notify } from '../components/shared/Feedback'
+import { notify } from '../components/shared/feedbackStore'
+import { ArchiveBoxIcon } from '@heroicons/react/24/outline'
 
 const STATUS_KEYS = ['', 'PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const
 const ASSIGNMENT_WARNING_STATUSES: ProjectStatus[] = ['PLANNING', 'ACTIVE', 'ON_HOLD']
@@ -301,7 +302,7 @@ export default function Projects() {
                   : 'bg-white text-gray-600 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 hc:bg-black hc:text-white hc:hover:bg-gray-800'
               }`}
             >
-              {m === 'active' ? t('projects.viewActive') : `📦 ${t('projects.viewArchive')}`}
+              {m === 'active' ? t('projects.viewActive') : <><ArchiveBoxIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('projects.viewArchive')}</>}
             </button>
           ))}
         </div>
@@ -361,7 +362,7 @@ export default function Projects() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
                         <ProjectStatusBadge status={p.status} />
-                        {p.is_archived && <span className="badge-gray text-xs">📦 {t('projects.archived')}</span>}
+                        {p.is_archived && <span className="badge-gray text-xs"><ArchiveBoxIcon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />{t('projects.archived')}</span>}
                         {needsAssignmentWarning(p) && (
                           <span
                             className="text-amber-500 dark:text-amber-400 hc:text-amber-300 cursor-help"

@@ -17,6 +17,7 @@ from app.schemas.schemas import (
 from app.core.deps import (
     ensure_may_manage, ensure_self_or_planner, get_current_user, require_admin, require_planner,
 )
+from app.core.audit import audit, employee_label
 from app.core.project_status import sync_completed_projects
 from app.core.german_holidays import holiday_dates_for_state
 from app.api.endpoints.gantt import _absence_days_in_period
@@ -71,6 +72,7 @@ def create_employee(
         raise HTTPException(400, f"E-Mail {data.email} bereits vorhanden")
     emp = Employee(**data.model_dump())
     db.add(emp)
+    audit(db, current_user, "EMPLOYEE_CREATED", employee_label(emp), f"Rolle {emp.role.value}")
     db.commit()
     db.refresh(emp)
     return _load_full(emp.id, db)
@@ -130,18 +132,31 @@ def update_employee(
     emp = db.get(Employee, emp_id)
     if not emp:
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
-    # exclude_unset (not exclude_none) so reduced_day_off can be explicitly cleared to None
     ensure_may_manage(current_user, emp)
+    # exclude_unset (not exclude_none) so reduced_day_off can be explicitly cleared to None
     updates = data.model_dump(exclude_unset=True)
     # Das Formular schickt die Rolle immer mit — nur eine echte Änderung zählt.
     if updates.get("role", emp.role) != emp.role and current_user.role != UserRole.ADMIN:
         raise HTTPException(403, "Nur Administratoren dürfen Rollen ändern")
     if updates.get("email") and _email_taken(db, updates["email"], exclude_id=emp_id):
         raise HTTPException(400, f"E-Mail {updates['email']} bereits vorhanden")
+    _audit_account_changes(db, current_user, emp, updates)
     for k, v in updates.items():
         setattr(emp, k, v)
     db.commit()
     return _load_full(emp_id, db)
+
+
+def _audit_account_changes(db: Session, actor: Employee, emp: Employee, updates: dict) -> None:
+    """Protokolliert die sicherheitsrelevanten Felder — Rolle, Login-E-Mail,
+    aktiv/inaktiv —, nicht jede Stammdatenänderung."""
+    label = employee_label(emp)
+    if "role" in updates and updates["role"] != emp.role:
+        audit(db, actor, "ROLE_CHANGED", label, f"{emp.role.value} → {UserRole(updates['role']).value}")
+    if updates.get("email") and updates["email"] != emp.email:
+        audit(db, actor, "EMAIL_CHANGED", label, f"{emp.email} → {updates['email']}")
+    if "is_active" in updates and updates["is_active"] != emp.is_active:
+        audit(db, actor, "EMPLOYEE_REACTIVATED" if updates["is_active"] else "EMPLOYEE_DEACTIVATED", label)
 
 
 @router.delete("/{emp_id}", status_code=204)
@@ -153,13 +168,15 @@ def delete_employee(
     if not emp:
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
     ensure_may_manage(current_user, emp)
+    if emp.is_active:
+        audit(db, current_user, "EMPLOYEE_DEACTIVATED", employee_label(emp))
     emp.is_active = False
     db.commit()
 
 
 @router.delete("/{emp_id}/permanent", status_code=204)
 def delete_employee_permanently(
-    emp_id: int, _: Employee = Depends(require_admin), db: Session = Depends(get_db),
+    emp_id: int, current_user: Employee = Depends(require_admin), db: Session = Depends(get_db),
 ):
     emp = db.get(Employee, emp_id)
     if not emp:
@@ -193,6 +210,7 @@ def delete_employee_permanently(
         {Booking.employee_id: None}, synchronize_session=False
     )
 
+    audit(db, current_user, "EMPLOYEE_DELETED", employee_label(emp))
     db.delete(emp)
     db.commit()
 

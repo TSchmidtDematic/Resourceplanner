@@ -52,6 +52,11 @@
 	}
 
 	handle /api/* {
+		# Obergrenze für Anfragen (größter Fall: Datenbank-Wiederherstellung,
+		# im Backend auf 200 MB begrenzt) — übergroße Uploads enden hier.
+		request_body {
+			max_size 250MB
+		}
 		reverse_proxy backend:8000
 	}
 

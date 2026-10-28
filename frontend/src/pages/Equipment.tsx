@@ -7,7 +7,7 @@ import { EquipmentStatusBadge } from '../components/shared/StatusBadge'
 import { useAuth } from '../contexts/AuthContext'
 import type { Equipment as EquipmentT, EquipmentStatus, ProjectList as ProjectListT } from '../types'
 import { format, differenceInDays, parseISO } from 'date-fns'
-import { notify } from '../components/shared/Feedback'
+import { notify } from '../components/shared/feedbackStore'
 
 const STATUS_OPTIONS: EquipmentStatus[] = ['OK', 'IN_USE', 'DEFECT', 'IN_INSPECTION', 'RETIRED']
 

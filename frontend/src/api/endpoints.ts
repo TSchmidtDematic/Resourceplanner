@@ -7,6 +7,7 @@ import type {
   Absence, PublicHoliday,
   DashboardStats, MyDashboardData, VacationSummary, SchoolHoliday,
   BackupSettings, BackupFileInfo, PlanningSettings, WorkLocation,
+  AuditLogEntry,
 } from '../types'
 
 // ─── Master Data ──────────────────────────────────────────────────────────────
@@ -62,6 +63,10 @@ export const backupApi = {
     fd.append('file', file)
     return api.post('/backup/restore-upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data)
   },
+}
+
+export const auditApi = {
+  list: () => api.get<AuditLogEntry[]>('/audit-log/').then(r => r.data),
 }
 
 // ─── Employees ───────────────────────────────────────────────────────────────

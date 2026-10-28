@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { masterApi, backupApi, schoolHolidayApi, holidayApi } from '../api/endpoints'
-import type { SkillCategory, MachineCategory, PSPTemplate, BackupSettings, BackupFrequency, Skill, Department, Location, LoadHandlingDevice, MachineType, PlanningSettings, GermanState, EmployeeCountry } from '../types'
+import { masterApi, backupApi, schoolHolidayApi, holidayApi, auditApi } from '../api/endpoints'
+import type { AuditLogEntry, SkillCategory, MachineCategory, PSPTemplate, BackupSettings, BackupFrequency, Skill, Department, Location, LoadHandlingDevice, MachineType, PlanningSettings, GermanState, EmployeeCountry } from '../types'
 import { format, parseISO } from 'date-fns'
 import { localizedName } from '../utils/localizedName'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
-import { askConfirm, notify } from '../components/shared/Feedback'
+import { askConfirm, notify } from '../components/shared/feedbackStore'
 
-type Tab = 'skills' | 'machines' | 'lhd' | 'departments' | 'locations' | 'psp' | 'planning' | 'holidays' | 'schoolHolidays' | 'backup'
+type Tab = 'skills' | 'machines' | 'lhd' | 'departments' | 'locations' | 'psp' | 'planning' | 'holidays' | 'schoolHolidays' | 'backup' | 'audit'
 
 const SKILL_CATEGORIES: SkillCategory[] = ['MACHINE_TYPE', 'SAFETY', 'LANGUAGE', 'CERTIFICATION', 'OTHER']
 
@@ -28,18 +28,19 @@ export default function MasterData() {
     holidays:    t('masterData.tabHolidays'),
     schoolHolidays: t('masterData.tabSchoolHolidays'),
     backup:      t('masterData.tabBackup'),
+    audit:       t('masterData.tabAudit'),
   }
 
   return (
     <div className="p-8">
       <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white mb-6">{t('masterData.title')}</h2>
 
-      <div className="flex gap-1 mb-6 border-b border-gray-200 dark:border-gray-700 hc:border-white">
-        {(['skills', 'machines', 'lhd', 'departments', 'locations', 'psp', 'planning', 'holidays', 'schoolHolidays', 'backup'] as Tab[]).map(tabKey => (
+      <div className="flex gap-1 mb-6 border-b border-gray-200 dark:border-gray-700 hc:border-white flex-wrap">
+        {(['skills', 'machines', 'lhd', 'departments', 'locations', 'psp', 'planning', 'holidays', 'schoolHolidays', 'backup', 'audit'] as Tab[]).map(tabKey => (
           <button
             key={tabKey}
             onClick={() => setTab(tabKey)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
               tab === tabKey
                 ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 hc:border-blue-300 hc:text-blue-300'
                 : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hc:text-gray-300 hc:hover:text-white'
@@ -60,6 +61,7 @@ export default function MasterData() {
       {tab === 'holidays'    && <HolidaysTab />}
       {tab === 'schoolHolidays' && <SchoolHolidaysTab />}
       {tab === 'backup'      && <BackupTab />}
+      {tab === 'audit'       && <AuditTab />}
     </div>
   )
 }
@@ -1535,6 +1537,56 @@ function BackupTab() {
           <p className="text-sm mt-3 text-gray-700 dark:text-gray-300 hc:text-white">{restoreMsg}</p>
         )}
       </div>
+    </div>
+  )
+}
+
+
+// ─── Protokoll ────────────────────────────────────────────────────────────────
+
+// Backend speichert naive UTC-Zeit; ohne "Z" läse der Browser sie als Ortszeit.
+function formatUtc(value: string, lang: string): string {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z').toLocaleString(lang)
+}
+
+function AuditTab() {
+  const { t, i18n } = useTranslation()
+  const { data: entries = [], isLoading } = useQuery({ queryKey: ['audit-log'], queryFn: auditApi.list })
+
+  return (
+    <div className="card p-0 overflow-hidden">
+      <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700 hc:border-white">
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100 hc:text-white">{t('audit.title')}</h3>
+        <p className="text-xs text-gray-500 dark:text-gray-400 hc:text-gray-300 mt-0.5">{t('audit.hint')}</p>
+      </div>
+      {isLoading ? null : entries.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-gray-500 dark:text-gray-400 hc:text-gray-300">{t('audit.empty')}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 dark:bg-gray-800 hc:bg-black border-b border-gray-200 dark:border-gray-700 hc:border-b-2 hc:border-white">
+              <tr>
+                <th className="text-left px-4 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('audit.time')}</th>
+                <th className="text-left px-4 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('audit.actor')}</th>
+                <th className="text-left px-4 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('audit.action')}</th>
+                <th className="text-left px-4 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('audit.target')}</th>
+                <th className="text-left px-4 py-2 font-medium text-gray-700 dark:text-gray-300 hc:text-white">{t('audit.details')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {entries.map((e: AuditLogEntry) => (
+                <tr key={e.id}>
+                  <td className="px-4 py-2 whitespace-nowrap text-gray-700 dark:text-gray-300 hc:text-white">{formatUtc(e.created_at, i18n.language)}</td>
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300 hc:text-white">{e.actor_name}</td>
+                  <td className="px-4 py-2 font-medium text-gray-900 dark:text-gray-300 hc:text-white">{t(`audit.actions.${e.action}`, { defaultValue: e.action })}</td>
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300 hc:text-white">{e.target ?? '–'}</td>
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300 hc:text-white">{e.details ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

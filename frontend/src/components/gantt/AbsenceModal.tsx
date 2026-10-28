@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { absenceApi } from '../../api/endpoints'
 import type { Absence, AbsenceType } from '../../types'
-import { askConfirm } from '../shared/Feedback'
+import { askConfirm } from '../shared/feedbackStore'
 
 const ABSENCE_TYPES: AbsenceType[] = ['VACATION', 'SICK', 'OTHER']
 

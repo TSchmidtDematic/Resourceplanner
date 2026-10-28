@@ -11,7 +11,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import { format, parseISO, addDays } from 'date-fns'
 import type { Booking, Project, PSPElement, Equipment, ChangeRequest, ChangeRequestType } from '../types'
-import { askConfirm, notify } from '../components/shared/Feedback'
+import { askConfirm, notify } from '../components/shared/feedbackStore'
+import { ArchiveBoxIcon, ArrowUpTrayIcon, CalendarIcon, EnvelopeIcon } from '@heroicons/react/24/outline'
 
 const STATUS_OPTIONS = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const
 
@@ -406,7 +407,7 @@ export default function ProjectDetail() {
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">{project.name}</h2>
         <span className="font-mono text-gray-500 dark:text-gray-400 hc:text-gray-300 text-sm">{project.project_number}</span>
         <ProjectStatusBadge status={project.status} />
-        {project.is_archived && <span className="badge-gray text-xs">📦 {t('projects.archived')}</span>}
+        {project.is_archived && <span className="badge-gray text-xs"><ArchiveBoxIcon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />{t('projects.archived')}</span>}
         {canEdit && (
           <div className="ml-auto flex items-center gap-3">
             <button
@@ -414,14 +415,16 @@ export default function ProjectDetail() {
               onClick={() => archiveMutation.mutate(!project.is_archived)}
               disabled={archiveMutation.isPending}
             >
-              {project.is_archived ? `📤 ${t('projects.unarchive')}` : `📦 ${t('projects.archive')}`}
+              {project.is_archived
+                ? <><ArrowUpTrayIcon className="w-4 h-4" aria-hidden="true" />{t('projects.unarchive')}</>
+                : <><ArchiveBoxIcon className="w-4 h-4" aria-hidden="true" />{t('projects.archive')}</>}
             </button>
             <button
               className="btn-secondary"
               onClick={() => setNotifyModalOpen(true)}
               title={t('projects.notifyAll')}
             >
-              📧 {t('projects.notifyAll')}
+              <EnvelopeIcon className="w-4 h-4" aria-hidden="true" />{t('projects.notifyAll')}
             </button>
             <button
               className="text-red-600 hover:underline text-sm dark:text-red-400 hc:text-red-400"
@@ -1244,7 +1247,7 @@ function BookingWarningsPanel({
   return (
     <div className={`card mt-6 ${warnings.length > 0 ? 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30 hc:bg-black hc:border-2 hc:border-amber-400' : ''}`}>
       <h3 className={`font-semibold mb-3 ${warnings.length > 0 ? 'text-amber-800 dark:text-amber-300 hc:text-amber-300' : 'text-gray-900 dark:text-gray-100 hc:text-white'}`}>
-        📆 {t('projects.bookingWarningsTitle')}
+        <CalendarIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('projects.bookingWarningsTitle')}
       </h3>
 
       {warnings.length === 0 ? (

@@ -5,10 +5,9 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTheme, type Theme } from '../../contexts/ThemeContext'
 import ChangePasswordModal from './ChangePasswordModal'
 import {
-  ArrowRightStartOnRectangleIcon, BuildingOffice2Icon, CalendarDaysIcon, ChartBarIcon, Cog6ToothIcon,
-  DocumentChartBarIcon, EyeIcon, GlobeAltIcon, KeyIcon, MoonIcon, SunIcon, SwatchIcon, UsersIcon,
-  WrenchScrewdriverIcon,
+  ArrowRightStartOnRectangleIcon, EyeIcon, GlobeAltIcon, KeyIcon, MoonIcon, SunIcon, SwatchIcon,
 } from '@heroicons/react/24/outline'
+import { ALL_NAV } from './nav'
 import type { UserRole } from '../../types'
 
 const THEME_OPTIONS: { value: Theme; icon: typeof SunIcon; labelKey: string }[] = [
@@ -16,19 +15,6 @@ const THEME_OPTIONS: { value: Theme; icon: typeof SunIcon; labelKey: string }[] 
   { value: 'dark',  icon: MoonIcon, labelKey: 'nav.themeDark' },
   { value: 'hc',    icon: EyeIcon, labelKey: 'nav.themeHighContrast' },
 ]
-
-// Auch von App.tsx verwendet (RequireRole), damit Navigation und Routen-Zugriff
-// nicht auseinanderlaufen können.
-export const ALL_NAV = [
-  { to: '/',                key: 'dashboard',       icon: ChartBarIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/disposition',     key: 'disposition',     icon: CalendarDaysIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/vacation-planner',key: 'vacationPlanner', icon: SunIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/employees',       key: 'employees',       icon: UsersIcon, roles: ['ADMIN', 'PLANNER'] },
-  { to: '/projects',        key: 'projects',        icon: BuildingOffice2Icon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/equipment',       key: 'equipment',       icon: WrenchScrewdriverIcon, roles: ['ADMIN', 'PLANNER', 'RESOURCE'] },
-  { to: '/reports',         key: 'reports',         icon: DocumentChartBarIcon, roles: ['ADMIN', 'PLANNER'] },
-  { to: '/master',          key: 'masterData',      icon: Cog6ToothIcon, roles: ['ADMIN'] },
-] as const
 
 const ROLE_COLORS: Record<UserRole, string> = {
   ADMIN:    'bg-red-900/60 text-red-200',

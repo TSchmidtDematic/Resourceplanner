@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.db.database import get_db
 from app.models.models import Employee, UserRole, GermanState, EmployeeCountry
 from app.core.security import verify_password, hash_password, create_access_token, decode_token, ACCESS_TOKEN_COOKIE
+from app.core.audit import audit, employee_label
 from app.core.deps import get_current_user, require_admin
 
 router = APIRouter()
@@ -176,7 +177,7 @@ def get_online_users(
 @router.post("/set-password", status_code=204)
 def set_password(
     data: SetPasswordRequest,
-    _admin: Employee = Depends(require_admin),
+    admin: Employee = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Admin setzt das Passwort eines beliebigen Mitarbeiters."""
@@ -186,6 +187,7 @@ def set_password(
     _validate_password_strength(data.new_password)
     user.password_hash = hash_password(data.new_password)
     user.token_version += 1
+    audit(db, admin, "PASSWORD_RESET", employee_label(user))
     db.commit()
 
 

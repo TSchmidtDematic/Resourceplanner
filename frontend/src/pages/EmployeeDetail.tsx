@@ -10,7 +10,7 @@ import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import { localizedName } from '../utils/localizedName'
 import type { UserRole, GermanState, EmployeeCountry } from '../types'
-import { notify } from '../components/shared/Feedback'
+import { notify } from '../components/shared/feedbackStore'
 
 interface EditForm {
   first_name: string

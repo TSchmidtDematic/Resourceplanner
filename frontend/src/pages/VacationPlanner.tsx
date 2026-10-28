@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useState, useMemo, useRef, useEffect, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { format, addDays, parseISO, getDaysInMonth, differenceInCalendarDays } from 'date-fns'
@@ -6,11 +6,11 @@ import { employeeApi, absenceApi, holidayApi, schoolHolidayApi } from '../api/en
 import { useAuth } from '../contexts/AuthContext'
 import { getDateFnsLocale } from '../i18n/dateFnsLocale'
 import AbsenceModal from '../components/gantt/AbsenceModal'
-import { ABSENCE_COLORS, ABSENCE_ICONS } from '../components/gantt/GanttChart'
+import { ABSENCE_COLORS, absenceIcon } from '../components/gantt/absenceStyle'
 import { GERMAN_STATES } from '../utils/germanStates'
 import { EMPLOYEE_COUNTRIES } from '../utils/countries'
 import type { Absence, EmployeeCountry } from '../types'
-import { notify } from '../components/shared/Feedback'
+import { notify } from '../components/shared/feedbackStore'
 
 const COUNTRY_FLAGS: Record<EmployeeCountry, string> = { DE: '🇩🇪', ES: '🇪🇸', LT: '🇱🇹' }
 
@@ -334,9 +334,9 @@ export default function VacationPlanner() {
         <LegendSwatch className="bg-amber-100 dark:bg-amber-950/40 hc:bg-gray-900" label={t('vacationPlanner.legendWeekend')} />
         <LegendSwatch className="bg-pink-200 dark:bg-pink-950/40 hc:bg-black hc:border hc:border-pink-400" label={t('vacationPlanner.legendHoliday')} />
         <LegendSwatch className="bg-indigo-50 dark:bg-indigo-950/30 hc:bg-black hc:border hc:border-indigo-400" label={t('vacationPlanner.legendSchoolHoliday')} />
-        <LegendSwatch className={ABSENCE_COLORS.VACATION} label={`${ABSENCE_ICONS.VACATION} ${t('vacationPlanner.legendVacation')}`} />
-        <LegendSwatch className={ABSENCE_COLORS.SICK} label={`${ABSENCE_ICONS.SICK} ${t('vacationPlanner.legendSick')}`} />
-        <LegendSwatch className={ABSENCE_COLORS.OTHER} label={`${ABSENCE_ICONS.OTHER} ${t('vacationPlanner.legendOther')}`} />
+        <LegendSwatch className={ABSENCE_COLORS.VACATION} label={<>{(() => { const Icon = absenceIcon('VACATION'); return <Icon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" /> })()}{t('vacationPlanner.legendVacation')}</>} />
+        <LegendSwatch className={ABSENCE_COLORS.SICK} label={<>{(() => { const Icon = absenceIcon('SICK'); return <Icon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" /> })()}{t('vacationPlanner.legendSick')}</>} />
+        <LegendSwatch className={ABSENCE_COLORS.OTHER} label={<>{(() => { const Icon = absenceIcon('OTHER'); return <Icon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" /> })()}{t('vacationPlanner.legendOther')}</>} />
         <span>
           {COUNTRY_FLAGS[selectedEmployeeCountry]} {selectedEmployeeCountry === 'DE'
             ? (selectedEmployeeState
@@ -417,7 +417,7 @@ export default function VacationPlanner() {
                     : ''
 
                   const label = absence
-                    ? (!topConnected ? `${ABSENCE_ICONS[absence.absence_type] ?? '📅'} ${t(`enums.absenceTypeShort.${absence.absence_type}`)}` : '')
+                    ? (!topConnected ? t(`enums.absenceTypeShort.${absence.absence_type}`) : '')
                     : holidayName
                       ? holidayName
                       : isWeekend
@@ -446,6 +446,10 @@ export default function VacationPlanner() {
                             className="absolute top-0 inset-x-0 h-1.5 cursor-row-resize hover:bg-black/20 dark:hover:bg-white/20 hc:hover:bg-white/30"
                           />
                         )}
+                        {absence && !topConnected && (() => {
+                          const Icon = absenceIcon(absence.absence_type)
+                          return <Icon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />
+                        })()}
                         {label}
                         {absence && canEdit && !bottomConnected && (
                           <div
@@ -477,7 +481,7 @@ export default function VacationPlanner() {
   )
 }
 
-function LegendSwatch({ className, label }: { className: string; label: string }) {
+function LegendSwatch({ className, label }: { className: string; label: ReactNode }) {
   return (
     <div className="flex items-center gap-1.5">
       <div className={`w-4 h-3 rounded border border-black/10 dark:border-white/10 ${className}`} />

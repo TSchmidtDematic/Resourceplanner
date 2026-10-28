@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { addDays, parseISO, format } from 'date-fns'
 import { Dialog } from '@headlessui/react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -10,66 +9,14 @@ import { buildBilingualBookingEmail, type BookingEmailData } from '../../utils/n
 import { useAuth } from '../../contexts/AuthContext'
 import { localizedName } from '../../utils/localizedName'
 import BookingHistoryList from './BookingHistoryList'
+import { addWorkingDays, computeWorkingDays, subtractWorkingDays, type WorkDayOptions } from '../../utils/workingDays'
 import type { Booking, BookingType, WorkLocation, PSPElement, ValidateResponse, AbsenceType } from '../../types'
-import { askConfirm } from '../shared/Feedback'
+import { askConfirm } from '../shared/feedbackStore'
+import { CalculatorIcon, EnvelopeIcon, ExclamationCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 
 type EntryKind = BookingType | 'ABSENCE'
 const ABSENCE_TYPES: AbsenceType[] = ['VACATION', 'SICK', 'OTHER']
 const WORK_LOCATIONS: WorkLocation[] = ['OFFICE', 'SITE']
-
-interface WorkDayOptions {
-  reducedDayOffJsDay: number | null
-  includeSaturday: boolean
-  includeSunday: boolean
-}
-
-function isWorkingDay(d: Date, opts: WorkDayOptions): boolean {
-  const dow = d.getDay()
-  if (dow === 6) return opts.includeSaturday
-  if (dow === 0) return opts.includeSunday
-  if (opts.reducedDayOffJsDay !== null && dow === opts.reducedDayOffJsDay) return false
-  return true
-}
-
-function computeWorkingDays(start: string, end: string, opts: WorkDayOptions): number {
-  if (!start || !end) return 0
-  let count = 0
-  let current = parseISO(start)
-  const endDt = parseISO(end)
-  while (current <= endDt) {
-    if (isWorkingDay(current, opts)) count++
-    current = addDays(current, 1)
-  }
-  return Math.max(count, 1)
-}
-
-function addWorkingDays(start: string, workingDays: number, opts: WorkDayOptions): string {
-  let count = 0
-  let current = parseISO(start)
-  let result = current
-  while (count < workingDays) {
-    if (isWorkingDay(current, opts)) {
-      count++
-      result = current
-    }
-    if (count < workingDays) current = addDays(current, 1)
-  }
-  return format(result, 'yyyy-MM-dd')
-}
-
-function subtractWorkingDays(end: string, workingDays: number, opts: WorkDayOptions): string {
-  let count = 0
-  let current = parseISO(end)
-  let result = current
-  while (count < workingDays) {
-    if (isWorkingDay(current, opts)) {
-      count++
-      result = current
-    }
-    if (count < workingDays) current = addDays(current, -1)
-  }
-  return format(result, 'yyyy-MM-dd')
-}
 
 interface Props {
   isOpen: boolean
@@ -438,7 +385,9 @@ export default function BookingModal({
                           key={i}
                           className={`text-xs ${c.severity === 'ERROR' ? 'text-red-700 dark:text-red-400 hc:text-red-400' : 'text-orange-700 dark:text-orange-400 hc:text-orange-300'}`}
                         >
-                          {c.severity === 'ERROR' ? '🔴' : '⚠️'} {c.message}
+                          {c.severity === 'ERROR'
+                ? <ExclamationCircleIcon className="inline w-4 h-4 mr-1 align-[-3px] text-red-600 dark:text-red-400 hc:text-red-400" aria-hidden="true" />
+                : <ExclamationTriangleIcon className="inline w-4 h-4 mr-1 align-[-3px] text-amber-500 hc:text-amber-300" aria-hidden="true" />}{c.message}
                         </div>
                       ))}
                     </div>
@@ -666,7 +615,7 @@ export default function BookingModal({
                   className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hc:text-blue-300 hc:hover:text-blue-200 disabled:text-gray-300 dark:disabled:text-gray-600 hc:disabled:text-gray-500 disabled:cursor-not-allowed font-medium"
                   title={t('bookingModal.computeEndDateHint')}
                 >
-                  🧮 {t('bookingModal.computeEndDate')}
+                  <CalculatorIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('bookingModal.computeEndDate')}
                 </button>
                 <button
                   type="button"
@@ -675,7 +624,7 @@ export default function BookingModal({
                   className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hc:text-blue-300 hc:hover:text-blue-200 disabled:text-gray-300 dark:disabled:text-gray-600 hc:disabled:text-gray-500 disabled:cursor-not-allowed font-medium"
                   title={t('bookingModal.computeStartDateHint')}
                 >
-                  🧮 {t('bookingModal.computeStartDate')}
+                  <CalculatorIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('bookingModal.computeStartDate')}
                 </button>
               </div>
             )}
@@ -810,7 +759,7 @@ export default function BookingModal({
                       onClick={handleNotify}
                       title={t('bookingModal.notifySend')}
                     >
-                      📧 {t('bookingModal.notifySend')}
+                      <EnvelopeIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('bookingModal.notifySend')}
                     </button>
                   )}
                 </div>
