@@ -1,0 +1,60 @@
+# Caddyfile für den nativen Linux-Betrieb ohne Docker (siehe DEPLOYMENT.md).
+# Nach /etc/caddy/Caddyfile kopieren, dann `systemctl reload caddy`.
+#
+# ► HIER DIE ADRESSE DES SERVERS EINTRAGEN ◄
+# Der Site-Block MUSS benannte Adressen haben. Ein blankes ":443" wäre ein
+# Block ohne Namen — Caddy wüsste dann nicht, für welchen Namen es ein
+# Zertifikat ausstellen soll, hätte keins auszuliefern und bräche jeden
+# TLS-Handshake mit "internal error" ab, noch bevor eine Anfrage ankommt.
+#
+# Mehrere Adressen durch Komma trennen, damit sowohl der Servername als auch
+# die IP funktionieren, zum Beispiel:
+#
+#   planserver.firma.local, 192.168.1.50 {
+#
+# Der Vorgabewert unten funktioniert nur für Zugriffe vom Server selbst.
+#
+# Für den Docker-Weg gilt stattdessen proxy/Caddyfile — dort zeigt der
+# reverse_proxy auf den Container-Namen statt auf 127.0.0.1, und die Adresse
+# kommt aus der Umgebungsvariable RP_SITE_ADDRESS, weil sich eine Datei im
+# Image nicht bearbeiten lässt.
+#
+# Wichtig: Das Frontend ruft die API unter der relativen URL /api auf
+# (frontend/src/api/client.ts). Ein reiner Datei-Server ohne die
+# handle-/api/*-Regel würde daher 404 auf alle API-Aufrufe liefern.
+
+{
+	# Beim Aufruf über eine IP-Adresse sendet der Browser kein SNI — RFC 6066
+	# verbietet Servernamen-Angaben für IP-Literale. Ohne diese Vorgabe wüsste
+	# Caddy nicht, welches Zertifikat es ausliefern soll, und bräche den
+	# Handshake mit "internal error" ab.
+	#
+	# ► Auf dieselbe Adresse setzen, die unten in der ersten Zeile des
+	#   Site-Blocks steht und die die Kolleg:innen im Browser eintippen —
+	#   meist die IP des Servers.
+	default_sni localhost
+}
+
+localhost, 127.0.0.1 {
+	# Caddys eingebaute lokale CA stellt das Zertifikat für die oben genannten
+	# Adressen aus — ohne öffentliche Domain und ohne Internetzugang. Für
+	# Servernamen ohne öffentliche DNS-Zone und für private IP-Adressen ist das
+	# der einzig mögliche Weg. Browser zeigen einmalig eine Warnung, bis die CA
+	# verteilt ist — siehe DEPLOYMENT_DOCKER.md, Abschnitt 4.
+	tls internal
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * /opt/resourceplanner/frontend-dist
+		# SPA-Fallback: unbekannte Pfade an index.html, sonst bricht das
+		# clientseitige Routing (React Router) beim Neuladen einer Unterseite.
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Kein eigener :80-Block: Für benannte Adressen richtet Caddy die Weiterleitung
+# von HTTP auf HTTPS selbst ein.

@@ -1,12 +1,50 @@
 services:
+  # Einmal-Job vor jedem Start: zieht die Eigentümerrechte im Datenvolume
+  # gerade. Nötig, weil das Backend als unprivilegierter Benutzer (app, UID
+  # 1000) läuft, ein Volume aber root gehören kann — etwa wenn es noch von
+  # einer älteren Version dieses Stacks stammt oder Dateien mit
+  # `docker compose cp` hineinkopiert wurden. Ohne das könnte das Backend
+  # weder die Datenbank noch Backups schreiben.
+  #
+  # Läuft bewusst als eigener Service statt im Backend-Image-Entrypoint,
+  # damit das Backend selbst nie als root startet. Nutzt dasselbe Image
+  # (kein zusätzlicher Build) und fasst nur die falsch zugeordneten Einträge
+  # an. Schlägt der Aufruf fehl — typisch bei eingebundenen CIFS-/NFS-
+  # Freigaben, deren Eigentümer über Mount-Optionen feststeht — ist das kein
+  # Grund, den Start abzubrechen.
+  data-init:
+    build:
+      context: ./backend
+    # Gleicher Image-Name wie beim Backend: Compose baut dadurch nur einmal
+    # und beide Services laufen garantiert auf identischem Stand.
+    image: resourceplanner-backend:local
+    user: root
+    command: >
+      sh -c "find /data ! -user app -exec chown app:app {} + 2>/dev/null
+      || echo 'Hinweis: Eigentuemer unter /data unveraendert.'"
+    volumes:
+      - backend_data:/data
+    restart: "no"
+
   backend:
     build:
       context: ./backend
+    image: resourceplanner-backend:local
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: sqlite:////data/resource_planner.db
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in .env - see .env.docker.example}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-600}
+      # Ortszeit für Systemzeit/Logs UND für den Backup-Scheduler (die App
+      # liest TZ in app/core/config.py). Ohne das liefe der Container in UTC
+      # und ein auf 02:00 gestellter Backup-Job real um 03:00/04:00.
+      TZ: ${TZ:-Europe/Berlin}
+      # Caddy liefert ausschließlich über HTTPS aus (proxy/Caddyfile), das
+      # Login-Cookie darf daher das Secure-Flag tragen.
+      COOKIE_SECURE: "true"
     volumes:
       - backend_data:/data
     healthcheck:
@@ -21,6 +59,19 @@ services:
     build:
       context: .
       dockerfile: proxy/Dockerfile
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      # Adresse(n), unter denen die Anwendung erreichbar sein soll. Caddy
+      # stellt genau dafür das Zertifikat aus (proxy/Caddyfile) — ohne
+      # benannte Adresse gäbe es kein Zertifikat und jeder TLS-Handshake
+      # schlüge fehl. Für den Produktivbetrieb in .env auf Servername und/oder
+      # IP setzen, z. B. RP_SITE_ADDRESS=planserver.firma.local, 192.168.1.50
+      RP_SITE_ADDRESS: ${RP_SITE_ADDRESS:-localhost, 127.0.0.1}
+      # Zertifikat, das ohne SNI ausgeliefert wird — beim Aufruf über eine
+      # IP-Adresse sendet der Browser keins. Auf die Adresse setzen, die die
+      # Kolleg:innen tatsächlich eintippen (meist die Server-IP); der Wert
+      # muss in RP_SITE_ADDRESS enthalten sein.
+      RP_DEFAULT_SNI: ${RP_DEFAULT_SNI:-localhost}
     ports:
       - "80:80"
       - "443:443"

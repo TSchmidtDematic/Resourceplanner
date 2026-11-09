@@ -1,132 +1,141 @@
-# Resource Planner – Deployment-Anleitung
+# Resource Planner – Deployment auf Linux (ohne Docker)
 
-Diese Anleitung beschreibt, wie die App auf einem (Windows-)Server im
-Firmennetz dauerhaft betrieben wird, sodass Kolleg:innen im LAN sie über den
-Browser erreichen können.
+Diese Anleitung beschreibt den Betrieb auf einem Linux-Server im Firmennetz
+mit systemd und Caddy — ohne Container.
 
-**Alternative:** Falls der Zielrechner Docker ausführen kann, siehe
-[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md) — dort läuft die App in
-Containern und **HTTPS ist von Anfang an aktiv** (im Gegensatz zu dieser
-Anleitung, siehe §6 unten).
+**Empfohlene Alternative:** Wenn der Server Docker ausführen darf, ist
+[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md) der einfachere Weg (weniger
+Einzelschritte, keine Python-/Node-Installation auf dem Server). Diese
+Anleitung ist für Umgebungen gedacht, in denen Container nicht erlaubt sind.
 
-## 1. Architektur (kurz)
+> Der frühere Windows-Betrieb ist in
+> [DEPLOYMENT_WINDOWS_LEGACY.md](DEPLOYMENT_WINDOWS_LEGACY.md) archiviert.
 
-Die App besteht aus zwei unabhängigen Prozessen, die auf demselben Server
-laufen:
+## 1. Architektur
 
-- **Backend**: Python/FastAPI, läuft über `uvicorn` auf Port **8000**,
-  speichert alles in einer lokalen SQLite-Datei (`resource_planner.db`).
-- **Frontend**: eine statische Datei-Sammlung (HTML/JS/CSS), die aus dem
-  React-Quellcode gebaut wird (`npm run build` → Ordner `frontend/dist`) und
-  von einem beliebigen Webserver ausgeliefert wird.
+Drei Bausteine auf demselben Server:
 
-Das Frontend spricht das Backend automatisch über denselben Hostnamen an,
-über den es selbst aufgerufen wurde, nur auf Port 8000
-(`frontend/src/api/client.ts`) — dafür ist **keine** Konfiguration nötig,
-solange beide Prozesse auf demselben Server laufen.
+- **Backend**: Python/FastAPI über `uvicorn`, gebunden an **127.0.0.1:8000**,
+  Daten in einer lokalen SQLite-Datei (`resource_planner.db`).
+- **Frontend**: statische Dateien, gebaut aus dem React-Quellcode
+  (`npm run build` → `frontend/dist`).
+- **Caddy** als Reverse Proxy: liefert das Frontend aus, reicht `/api/*` an
+  das Backend weiter und terminiert HTTPS.
 
-## 2. Voraussetzungen auf dem Server
+Entscheidend ist der letzte Punkt: Das Frontend ruft die API unter der
+**relativen** URL `/api` auf (`frontend/src/api/client.ts`). Ein reiner
+Datei-Server ohne Proxy-Regel liefert deshalb 404 auf alle API-Aufrufe.
 
-- **Python 3.11 oder neuer** (getestet mit 3.12), inkl. `pip`.
-- **Node.js LTS (mind. Version 20)** — wird nur einmalig gebraucht, um das
-  Frontend zu bauen. Das kann auch auf einem anderen Rechner passieren; auf
-  den Server muss dann nur der fertige `dist`-Ordner kopiert werden.
-- Ein Weg, die gebauten Frontend-Dateien statisch auszuliefern, z. B.
-  `npx serve`, IIS als statische Website, oder ein vorhandener Webserver
-  (Nginx/Apache, falls schon im Einsatz).
-- Freigegebene Ports in der Windows-Firewall: **8000** (Backend) und der Port,
-  auf dem das Frontend läuft (z. B. **80**), jeweils für eingehende
-  Verbindungen aus dem LAN.
+Weil Frontend und API dadurch aus Browsersicht dieselbe Origin haben, gibt es
+**keine CORS-Einschränkung**: Der Server darf über IP *oder* DNS-Namen
+aufgerufen werden, und Port 8000 muss nicht nach außen geöffnet werden.
 
-## 3. Welche Dateien auf den Server kopieren
+## 2. Voraussetzungen
 
-| Was | Woher | Wohin |
-|---|---|---|
-| Kompletter `backend`-Ordner | Quellcode-Repo | z. B. `C:\ResourcePlanner\backend` |
-| Gebauter Frontend-Ordner `dist` (Ergebnis von `npm run build`, siehe unten) | `frontend/dist` | z. B. `C:\ResourcePlanner\frontend-dist` |
+- Linux-Server (getestete Basis: Debian 12 / Ubuntu 22.04 oder neuer)
+- **Python 3.11 oder neuer** (getestet mit 3.12), inkl. `pip` und `venv`
+- **Caddy** (Paket aus dem Distributions-Repository)
+- **Node.js LTS (mind. 20)** — nur zum Bauen des Frontends. Kann auch auf
+  einem anderen Rechner passieren; dann muss nur `frontend/dist` auf den
+  Server kopiert werden und Node wird hier gar nicht gebraucht.
+- Offene Ports: **80** und **443** aus dem LAN. **Nicht** 8000 — das Backend
+  ist nur lokal gebunden.
 
-**Nicht** mitkopieren bzw. vorher löschen:
-- `backend/__pycache__` und alle `__pycache__`-Unterordner
-- vorhandene `backend/*.db`-Dateien aus der Entwicklung (`resource_planner.db`,
-  `pre_restore_*.db`) — auf dem Server soll mit einer frischen, leeren
-  Datenbank gestartet werden (siehe Schritt 4.3)
-- den kompletten `frontend`-Quellcode-Ordner ist **nicht** nötig, wenn der
-  `dist`-Ordner bereits fertig gebaut mitgeliefert wird
+## 3. Verzeichnisse und Benutzer
 
-## 4. Einrichtung Schritt für Schritt
+Die mitgelieferten Vorlagen in [deploy/](deploy/) gehen von diesem Layout aus:
 
-### 4.1 Frontend bauen (einmalig, vor dem Kopieren)
+| Pfad | Inhalt |
+|---|---|
+| `/opt/resourceplanner/backend` | Inhalt des `backend`-Ordners aus dem Repo |
+| `/opt/resourceplanner/frontend-dist` | Ergebnis von `npm run build` |
+| `/opt/resourceplanner/venv` | Python-Virtualenv |
+| `/var/backups/resourceplanner` | Zielordner der Datenbank-Backups |
 
-Auf einem Rechner mit Node.js, im `frontend`-Ordner:
+Dienstkonto anlegen und Verzeichnisse vorbereiten:
 
 ```bash
-npm install
+sudo useradd --system --home /opt/resourceplanner --shell /usr/sbin/nologin resourceplanner
+sudo mkdir -p /opt/resourceplanner /var/backups/resourceplanner
+sudo chown -R resourceplanner:resourceplanner /opt/resourceplanner /var/backups/resourceplanner
+```
+
+**Nicht** mitkopieren: `__pycache__`-Ordner sowie `*.db`-Dateien aus der
+Entwicklung — auf dem Server wird mit einer frischen Datenbank gestartet
+(Schritt 4.4) bzw. die produktive Datei gezielt übernommen (Abschnitt 8).
+
+## 4. Einrichtung
+
+### 4.1 Frontend bauen
+
+Im `frontend`-Ordner (auf dem Server oder einem anderen Rechner mit Node.js):
+
+```bash
+npm ci
 npm run build
 ```
 
-Ergebnis liegt in `frontend/dist/` — diesen Ordner auf den Server kopieren.
+Ergebnis nach `/opt/resourceplanner/frontend-dist` kopieren.
 
-### 4.2 Backend-Abhängigkeiten installieren
-
-Auf dem Server, im `backend`-Ordner:
+### 4.2 Python-Umgebung
 
 ```bash
-pip install -r requirements.txt
+sudo python3 -m venv /opt/resourceplanner/venv
+sudo /opt/resourceplanner/venv/bin/pip install -r /opt/resourceplanner/backend/requirements.txt
+sudo chown -R resourceplanner:resourceplanner /opt/resourceplanner
 ```
 
 ### 4.3 Konfiguration (`backend/.env`)
 
-Im `backend`-Ordner eine Datei `.env` anlegen (existiert noch nicht, muss neu
-erstellt werden):
+`/opt/resourceplanner/backend/.env` anlegen:
 
 ```ini
 SECRET_KEY=<langer-zufälliger-string>
+DATABASE_URL=sqlite:////opt/resourceplanner/backend/resource_planner.db
 ```
 
-Einen sicheren Wert erzeugen:
+Sicheren Wert erzeugen:
 
 ```bash
-python -c "import secrets; print(secrets.token_hex(32))"
+python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-**Das ist der wichtigste Schritt.** `SECRET_KEY` signiert die Login-Tokens —
-mit dem Standardwert aus dem Quellcode könnte theoretisch jeder gültige
-Tokens fälschen. Ohne eigene `.env` generiert die App beim ersten Start
-automatisch einen zufälligen Schlüssel und speichert ihn in
-`backend/.runtime_secret_key` (läuft also sicher, aber der Schlüssel liegt
-dann auf dem Server statt versioniert in `.env` — für produktive Umgebungen
-trotzdem einen eigenen `SECRET_KEY` setzen).
+**Das ist der wichtigste Schritt.** `SECRET_KEY` signiert die Login-Tokens.
+Ohne eigene `.env` erzeugt die App beim ersten Start selbst einen zufälligen
+Schlüssel in `backend/.runtime_secret_key` — sie läuft also sicher, aber der
+Schlüssel liegt dann unversioniert auf dem Server.
 
-Optional in derselben `.env` (nur setzen, falls abweichend vom Standard
-gewünscht):
+Beim `DATABASE_URL` auf die **vier** Schrägstriche achten: `sqlite:///` ist
+das Schema, der vierte gehört zum absoluten Pfad. Ein relativer Pfad würde
+vom Arbeitsverzeichnis des Dienstes abhängen.
+
+Optional in derselben Datei:
 
 ```ini
-# Alternativer Speicherort der Datenbank (Default: ./resource_planner.db,
-# relativ zum Arbeitsverzeichnis, aus dem uvicorn gestartet wird)
-DATABASE_URL=sqlite:///./resource_planner.db
-
 # Gültigkeitsdauer des Login-Tokens in Minuten (Default: 600 = 10 Stunden)
 ACCESS_TOKEN_EXPIRE_MINUTES=600
 
-# Feste, kommagetrennte Liste erlaubter Origins für CORS (Default: leer —
-# dann sind vorübergehend alle privaten LAN-Adressen erlaubt, siehe Warnung
-# beim Start). Für Produktivbetrieb auf die tatsächliche Frontend-URL setzen:
-ALLOWED_ORIGINS=http://<server-ip-oder-name>
+# Secure-Flag des Login-Cookies. Da Caddy hier HTTPS terminiert: einschalten.
+COOKIE_SECURE=true
+
+# Zeitzone für Backup-Scheduler und Backup-Dateinamen. Wird sonst aus der
+# Umgebungsvariable TZ übernommen (in der systemd-Unit gesetzt), Default
+# Europe/Berlin.
+TIMEZONE=Europe/Berlin
 ```
+
+`ALLOWED_ORIGINS` wird in diesem Aufbau **nicht** gebraucht — Frontend und API
+teilen sich die Origin.
 
 ### 4.4 Datenbank initial anlegen
 
-Einmalig, im `backend`-Ordner:
-
 ```bash
-python seed.py
+cd /opt/resourceplanner/backend
+sudo -u resourceplanner /opt/resourceplanner/venv/bin/python seed.py
 ```
 
-Legt zunächst per Alembic (`backend/alembic/`) das komplette Datenbankschema
-an (funktioniert unabhängig davon, ob dieser Schritt oder der erste
-Backend-Start zuerst passiert — beide führen dieselbe, idempotente Migration
-aus) und danach Abteilungen, Standorte, Skills, Maschinentypen, LAM-Typen sowie
-einen Standard-Admin:
+Legt per Alembic das komplette Schema an und danach Abteilungen, Standorte,
+Skills, Maschinentypen, LAM-Typen sowie einen Standard-Admin:
 
 - **E-Mail:** `admin@resource-planner.de`
 - **Passwort:** `Admin123!`
@@ -134,101 +143,108 @@ einen Standard-Admin:
 **Direkt nach dem ersten Login dieses Passwort über "Passwort ändern" in der
 Seitenleiste ändern.**
 
-### 4.5 Backend starten (Produktionsmodus)
-
-Aus dem `backend`-Ordner, **ohne** `--reload` (das ist nur für die
-Entwicklung gedacht):
+### 4.5 Backend als Dienst einrichten
 
 ```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+sudo cp deploy/systemd/resourceplanner-backend.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now resourceplanner-backend
+systemctl status resourceplanner-backend
 ```
 
-Wichtig:
-- Immer aus dem `backend`-Ordner heraus starten, da der SQLite-Pfad relativ
-  ist (`./resource_planner.db`) und die App dort auch die `.env` sucht.
-- **Nicht** mit `--workers > 1` starten. Die App startet beim Hochfahren
-  einen Hintergrund-Scheduler für die automatischen Backups
-  (`app/core/backup_scheduler.py`); mit mehreren Worker-Prozessen würde
-  dieser mehrfach laufen und doppelte Backups erzeugen.
+Die Unit setzt `TZ=Europe/Berlin`, bindet an 127.0.0.1 und startet bewusst
+**ohne** `--reload` und **ohne** `--workers > 1`: Die App startet einen
+Hintergrund-Scheduler für die automatischen Backups
+(`app/core/backup_scheduler.py`), der mit mehreren Worker-Prozessen mehrfach
+liefe und doppelte Backups erzeugen würde.
 
-### 4.6 Frontend ausliefern
-
-Den kopierten `dist`-Ordner mit einem statischen Webserver auf Port 80 (oder
-einem anderen Port) bereitstellen. Am einfachsten mit Node.js:
+### 4.6 Caddy einrichten
 
 ```bash
-npx serve -s dist -l 80
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+sudo nano /etc/caddy/Caddyfile     # Adresse eintragen, siehe unten
+sudo systemctl reload caddy
 ```
 
-Das `-s` ist wichtig (SPA-Modus): unbekannte Pfade werden auf `index.html`
-umgeleitet, was für das clientseitige Routing (React Router) nötig ist. Bei
-Nutzung von IIS/Nginx/Apache muss diese "Fallback auf index.html"-Regel
-entsprechend eingerichtet werden.
+**In der ersten Zeile des Site-Blocks die Adresse des Servers eintragen** —
+Servername und IP, durch Komma getrennt:
 
-## 5. Dauerbetrieb (automatischer Start)
-
-Die mitgelieferten `start-backend.bat`/`start-frontend.bat` sind für die
-lokale Entwicklung gedacht (`--reload`, Vite-Dev-Server) und sollten auf dem
-Server **nicht** unverändert verwendet werden. Für einen echten Server, der
-auch nach einem Neustart automatisch wieder hochfährt, empfiehlt sich:
-
-- Beide Prozesse (Backend-`uvicorn`-Befehl und Frontend-`serve`-Befehl) als
-  Windows-Dienst einrichten, z. B. mit **NSSM** (Non-Sucking Service
-  Manager) — damit starten sie automatisch beim Server-Boot und laufen im
-  Hintergrund weiter, auch ohne angemeldeten Benutzer.
-- Alternativ als geplante Aufgabe ("bei Systemstart ausführen") in der
-  Windows-Aufgabenplanung, falls kein Dienst gewünscht ist.
-
-## 6. Zugriff aus dem Netzwerk
-
-Kolleg:innen rufen `http://<server-ip>` (bzw. den gewählten Frontend-Port)
-im Browser auf. Das Frontend holt sich die Daten dann automatisch von
-`http://<server-ip>:8000/api`.
-
-**Wichtige Einschränkung:** Das Backend erlaubt Cross-Origin-Zugriffe aktuell
-nur von `localhost`, `127.0.0.1` und privaten IP-Adressbereichen
-(`192.168.x.x`, `10.x.x.x`, `172.16.x.x`–`172.31.x.x`) über **HTTP**
-(`backend/app/main.py`, `allow_origin_regex`). Das heißt konkret:
-
-- Der Server muss über seine **IP-Adresse** aufgerufen werden
-  (z. B. `http://192.168.1.50`), **nicht** über einen Servernamen/DNS-Namen
-  (z. B. `http://planserver` oder `http://planserver.firma.local`) — sonst
-  blockiert der Browser die API-Aufrufe wegen CORS.
-- **HTTPS wird aktuell nicht unterstützt.** Falls das gewünscht ist (z. B.
-  weil ein Reverse-Proxy mit Zertifikat davor steht), muss die
-  `allow_origin_regex` in `main.py` erweitert werden.
-
-Falls ein Servername statt einer IP-Adresse verwendet werden soll, in
-`backend/app/main.py` den gewünschten Namen zur Regex hinzufügen, z. B.:
-
-```python
-allow_origin_regex=r"http://(localhost|127\.0\.0\.1|planserver|192\.168\.\d{1,3}\.\d{1,3}|...)(:\d+)?",
+```
+planserver.firma.local, 192.168.1.50 {
 ```
 
-## 7. Backups
+Und im Block darüber `default_sni` auf dieselbe Adresse setzen, die im
+Browser eingetippt wird — meist die IP:
 
-Nach dem Login als Admin unter **Stammdaten → Backup** einen Zielordner
-festlegen (ein Pfad, den der Server-Prozess beschreiben kann — z. B. ein
-lokales Laufwerk oder ein Netzlaufwerk, auf das der Dienst-Account
-Schreibrechte hat), Häufigkeit und Uhrzeit einstellen und speichern. Die
-Funktion legt darüber hinaus vor jeder Wiederherstellung automatisch eine
+```
+default_sni 192.168.1.50
+```
+
+Das ist kein Beiwerk: Beim Aufruf über eine IP-Adresse sendet der Browser
+keinen Servernamen mit (RFC 6066 verbietet das für IP-Literale). Ohne diese
+Vorgabe wüsste Caddy nicht, welches Zertifikat es ausliefern soll, und bräche
+den Handshake ab.
+
+Caddy stellt sein Zertifikat für genau diese Adressen aus. Der Vorgabewert
+`localhost, 127.0.0.1` funktioniert nur für Zugriffe vom Server selbst; von
+anderen Rechnern scheitert sonst bereits der TLS-Handshake, noch vor der
+ersten Anfrage.
+
+Caddy erzeugt beim ersten Start eine eigene lokale CA und signiert damit ein
+Zertifikat für die aufgerufene Adresse (`tls internal`) — ohne öffentliche
+Domain und ohne Internetzugang. Browser zeigen deshalb einmalig eine
+Zertifikatswarnung; wie sich die CA verteilen lässt, steht in
+[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md) Abschnitt 4.
+
+### 4.7 Firewall
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+(Bei `firewalld`: `sudo firewall-cmd --permanent --add-service=http
+--add-service=https && sudo firewall-cmd --reload`.)
+
+## 5. Zugriff aus dem Netzwerk
+
+Kolleg:innen rufen `https://<server-ip>` **oder** `https://<servername>` auf.
+Beides funktioniert; die frühere Einschränkung „nur über IP-Adresse" ist mit
+dem Reverse-Proxy-Aufbau entfallen.
+
+## 6. Backups
+
+Nach dem Login als Admin unter **Stammdaten → Backup** als Zielordner
+`/var/backups/resourceplanner` eintragen, Häufigkeit und Uhrzeit einstellen,
+speichern und einmal **„Jetzt ausführen"** drücken.
+
+Zwei Punkte, die leicht schiefgehen:
+
+- Der Ordner muss dem Dienstkonto gehören **und** in `ReadWritePaths` der
+  systemd-Unit stehen (in der Vorlage bereits enthalten). Ein anderer Pfad
+  erfordert eine Anpassung der Unit, sonst schlägt der Schreibversuch trotz
+  passender Dateirechte fehl.
+- Ein Netzlaufwerk als **Backup-Ziel** ist in Ordnung (CIFS/NFS-Mount).
+  Die **Live-Datenbank** darf dagegen niemals auf einem Netzlaufwerk liegen —
+  SQLite braucht funktionierendes Datei-Locking.
+
+Vor jeder Wiederherstellung legt die App zusätzlich automatisch eine
 Sicherheitskopie der aktuellen Datenbank an.
 
-## 8. Updates einspielen
+## 7. Updates einspielen
 
-Bei künftigen Code-Änderungen:
+```bash
+sudo systemctl stop resourceplanner-backend
+# neuen backend-Ordner kopieren, aber resource_planner.db und .env behalten
+sudo /opt/resourceplanner/venv/bin/pip install -r /opt/resourceplanner/backend/requirements.txt
+sudo systemctl start resourceplanner-backend
+```
 
-1. Neue Version des `backend`-Ordners auf den Server kopieren, **außer**
-   der laufenden `resource_planner.db` (die enthält die Live-Daten und darf
-   nicht überschrieben werden) und der `.env`-Datei.
-2. `pip install -r requirements.txt` erneut ausführen (falls neue
-   Abhängigkeiten hinzugekommen sind).
-3. Backend neu starten — nötige Datenbank-Schemaänderungen werden beim Start
-   automatisch bis zur neuesten Version durchmigriert (Alembic, siehe
-   `backend/alembic/versions/`).
-4. Frontend neu bauen (`npm run build`) und den `dist`-Ordner ersetzen.
+Nötige Datenbank-Schemaänderungen laufen beim Start automatisch bis zur
+neuesten Version durch (Alembic, siehe `backend/alembic/versions/`).
+Anschließend das Frontend neu bauen und `frontend-dist` ersetzen.
 
-### 8.1 Neue Schema-Migration anlegen (für Entwickler)
+### 7.1 Neue Schema-Migration anlegen (für Entwickler)
 
 Nach einer Änderung an `backend/app/models/models.py`:
 
@@ -238,21 +254,52 @@ alembic revision --autogenerate -m "kurze Beschreibung der Änderung"
 ```
 
 Die generierte Datei unter `backend/alembic/versions/` **immer prüfen**
-(Autogenerate erkennt z. B. Spaltenumbenennungen nicht zuverlässig als
-Umbenennung, sondern als Drop+Add — das würde bei einer Umbenennung
-bestehende Daten verlieren) und dann zusammen mit der Modelländerung
-committen. Migrationen laufen automatisch beim nächsten Backend-Start.
+(Autogenerate erkennt Spaltenumbenennungen nicht zuverlässig als Umbenennung,
+sondern als Drop+Add — das würde bestehende Daten verlieren) und zusammen mit
+der Modelländerung committen.
+
+## 8. Umzug einer bestehenden Windows-Installation
+
+1. Backend auf dem Windows-Rechner stoppen.
+2. `resource_planner.db` auf den Linux-Server nach
+   `/opt/resourceplanner/backend/` kopieren, dann
+   `sudo chown resourceplanner:resourceplanner .../resource_planner.db`.
+3. **Auf verwaiste Verweise prüfen.** SQLite prüfte Fremdschlüssel im alten
+   Aufbau nicht; in einer gewachsenen Datenbank können deshalb Zeilen stehen,
+   die auf gelöschte Datensätze zeigen (etwa Mitarbeiter mit einer Abteilung,
+   die es nicht mehr gibt). Seit der Umstellung ist die Prüfung aktiv:
+
+   ```bash
+   sudo -u resourceplanner /opt/resourceplanner/venv/bin/python \
+     /opt/resourceplanner/backend/check_integrity.py
+   ```
+
+   Meldet das Skript Treffer, diese vor dem Start bereinigen — es gibt ein
+   passendes `UPDATE`-Beispiel mit aus. Ohne Treffer ist nichts zu tun.
+4. Backend starten — Alembic migriert die Datei automatisch bis `head`.
+5. **Backup-Zielordner in der App umstellen.** In der Datenbank steht noch der
+   Windows-Pfad (z. B. `D:\Backups`). Die App erkennt das selbst: Sie lehnt
+   einen solchen Pfad beim Speichern mit einer klaren Meldung ab und
+   protokolliert beim Start einen Fehler, solange die Einstellung ungültig
+   ist. Unter **Stammdaten → Backup** auf `/var/backups/resourceplanner`
+   setzen.
+6. Danach einmal „Jetzt ausführen" drücken und prüfen, dass eine Datei am
+   Zielort landet:
+
+   ```bash
+   journalctl -u resourceplanner-backend | grep -i backup
+   ls -l /var/backups/resourceplanner
+   ```
 
 ## 9. Checkliste
 
-- [ ] Python + Abhängigkeiten installiert (`pip install -r requirements.txt`)
-- [ ] `backend/.env` mit eigenem `SECRET_KEY` angelegt
-- [ ] `python seed.py` einmalig ausgeführt
-- [ ] Admin-Passwort nach erstem Login geändert
-- [ ] Backend läuft ohne `--reload` und ohne `--workers`
-- [ ] Frontend-`dist` gebaut und wird ausgeliefert (mit SPA-Fallback)
-- [ ] Firewall-Ports 8000 und Frontend-Port freigegeben
-- [ ] Server wird über IP-Adresse aufgerufen (nicht über Servername), außer
-      die CORS-Regel wurde entsprechend erweitert
-- [ ] Beide Prozesse als Dienst/geplante Aufgabe für Autostart eingerichtet
-- [ ] Backup-Ordner in den Stammdaten konfiguriert
+- [ ] Dienstkonto und Verzeichnisse angelegt
+- [ ] Virtualenv erstellt, `requirements.txt` installiert
+- [ ] `backend/.env` mit eigenem `SECRET_KEY`, absolutem `DATABASE_URL` und
+      `COOKIE_SECURE=true`
+- [ ] `seed.py` einmalig ausgeführt, Admin-Passwort nach erstem Login geändert
+- [ ] systemd-Unit aktiv, Dienst läuft ohne `--reload`/`--workers`
+- [ ] Caddyfile installiert, `https://<server>` liefert die App aus
+- [ ] Ports 80/443 freigegeben, 8000 **nicht** nach außen offen
+- [ ] Backup-Ordner konfiguriert und „Jetzt ausführen" erfolgreich getestet
+- [ ] Bei Umzug: `backup_settings.folder_path` auf einen Linux-Pfad geändert

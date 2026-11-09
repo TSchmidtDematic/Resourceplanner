@@ -1,11 +1,31 @@
-# Resource Planner – Betrieb auf einem alten Büro-PC
+# Resource Planner – Windows-Betrieb (Archiv)
 
-Alternative zu [DEPLOYMENT.md](DEPLOYMENT.md): Statt eines richtigen Servers
-läuft die App hier dauerhaft auf einem normalen (älteren) Windows-Rechner im
-Büro, den alle Kolleg:innen im Netzwerk erreichen. Architektur und Grund-
-prinzip sind identisch zur Server-Anleitung (zwei Prozesse: Backend Port
-8000, Frontend als statische Dateien) — hier geht es um die Besonderheiten
-eines "normalen PCs statt Server".
+> ## ⚠️ Diese Anleitung ist überholt
+>
+> Der produktive Betrieb läuft auf Linux. Aktuelle Anleitungen:
+> **[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md)** (empfohlen) oder
+> **[DEPLOYMENT.md](DEPLOYMENT.md)** (Linux nativ, systemd + Caddy).
+> Der Weg vom alten zum neuen Aufbau steht in
+> [MIGRATION_LINUX.md](MIGRATION_LINUX.md).
+>
+> **Wichtig, falls jemand diesen Aufbau doch noch einmal braucht:** Das
+> Frontend ruft die API inzwischen unter der relativen URL `/api` auf statt
+> unter `http://<host>:8000/api` (`frontend/src/api/client.ts`). Der hier
+> beschriebene Aufbau „statischer Datei-Server auf Port 80 + Backend auf Port
+> 8000" funktioniert damit **nicht mehr unverändert**. Es braucht entweder
+> - einen Reverse Proxy, der `/api/*` an Port 8000 weiterreicht (so wie
+>   `deploy/Caddyfile` es auf Linux tut), oder
+> - einen Frontend-Build mit gesetztem `VITE_API_BASE`, z. B.
+>   `VITE_API_BASE=http://<server-ip>:8000/api npm run build` — dann greift
+>   wieder die alte CORS-Einschränkung aus Abschnitt „Zugriff aus dem
+>   Netzwerk" (Aufruf nur über IP, nicht über Servernamen).
+>
+> Die frühere Windows-Server-Anleitung (NSSM-Dienste, IIS, Windows-Firewall)
+> steckt in der Git-Historie: `git show b17e40e:DEPLOYMENT.md`.
+
+Statt eines richtigen Servers läuft die App hier dauerhaft auf einem normalen
+(älteren) Windows-Rechner im Büro, den alle Kolleg:innen im Netzwerk
+erreichen. Zwei Prozesse: Backend Port 8000, Frontend als statische Dateien.
 
 ## 1. Eignung des PCs prüfen
 

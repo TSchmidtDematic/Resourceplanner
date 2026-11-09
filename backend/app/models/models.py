@@ -1,10 +1,11 @@
 import enum
-from datetime import date, datetime
+from datetime import date
 from sqlalchemy import (
     Boolean, Column, Date, DateTime, Enum, Float, ForeignKey,
     Integer, String, Text, Table
 )
 from sqlalchemy.orm import relationship
+from app.core.clock import utc_now
 from app.db.database import Base
 
 
@@ -199,7 +200,7 @@ class Employee(Base):
     german_state = Column(Enum(GermanState), nullable=True)
 
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     last_seen_at = Column(DateTime, nullable=True)
 
     department = relationship("Department", back_populates="employees")
@@ -295,7 +296,7 @@ class Project(Base):
 
     weekend_work_allowed = Column(Boolean, default=False)
     notes = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     created_by_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
     # Unabhängig vom Status manuell setzbar — blendet das Projekt aus Listen/
     # Dropdowns aus (Disposition, Buchungsauswahl, Ausrüstungszuordnung), ohne
@@ -355,7 +356,7 @@ class ChangeRequest(Base):
     comment = Column(Text, nullable=True)
     is_approved = Column(Boolean, nullable=False, default=False)
     is_rejected = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     project = relationship("Project", back_populates="change_requests")
     psp_element = relationship("PSPElement")
@@ -469,7 +470,7 @@ class Booking(Base):
     total_hours = Column(Float, nullable=True)
 
     notes = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     # Vom zugewiesenen Mitarbeiter selbst meldbar (Self-Service, siehe
     # POST /bookings/{id}/complete) — rein informativ für Planer, steuert
@@ -501,7 +502,7 @@ class BookingHistory(Base):
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     action = Column(Enum(BookingHistoryAction), nullable=False)
     changed_by_id = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
-    changed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    changed_at = Column(DateTime, default=utc_now, nullable=False)
     booking_label = Column(String(300), nullable=False)
     changes_json = Column(Text, nullable=True)
 

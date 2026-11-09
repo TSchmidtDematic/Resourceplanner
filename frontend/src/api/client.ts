@@ -9,9 +9,9 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${window.locatio
 const api = axios.create({
   baseURL: apiBaseUrl,
   headers: { 'Content-Type': 'application/json' },
-  // Login-Token liegt in einem httpOnly-Cookie (nicht in JS lesbar) — muss
-  // bei jedem Request explizit mitgeschickt werden, da Backend/Frontend auf
-  // unterschiedlichen Ports laufen.
+  // Login-Token liegt in einem httpOnly-Cookie (nicht in JS lesbar). Bei
+  // gleicher Origin schickt der Browser es ohnehin mit; explizit gesetzt,
+  // damit ein abweichendes VITE_API_BASE weiterhin funktioniert.
   withCredentials: true,
 })
 

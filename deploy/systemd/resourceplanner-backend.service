@@ -1,0 +1,42 @@
+[Unit]
+Description=Resource Planner Backend (FastAPI/uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=resourceplanner
+Group=resourceplanner
+WorkingDirectory=/opt/resourceplanner/backend
+
+# Ortszeit für den Backup-Scheduler und die Zeitstempel in Backup-Dateinamen.
+# Ohne das folgt der Dienst der Systemzeit des Servers, die auf vielen
+# Linux-Installationen UTC ist (siehe app/core/clock.py).
+Environment=TZ=Europe/Berlin
+# SECRET_KEY, DATABASE_URL usw. liest die App ohnehin selbst aus
+# backend/.env (app/core/config.py). Hier zusätzlich eingebunden, damit die
+# Werte auch als echte Prozess-Umgebungsvariablen zur Verfügung stehen; das
+# führende "-" macht die Datei optional, ein fehlendes .env verhindert also
+# keinen Start.
+EnvironmentFile=-/opt/resourceplanner/backend/.env
+
+# Nur an localhost binden: von außen erreichbar ist ausschließlich Caddy,
+# das /api/* hierher weiterreicht (deploy/Caddyfile). Damit muss Port 8000
+# nicht in der Firewall geöffnet werden.
+# Kein --reload und kein --workers > 1 — der Backup-Scheduler
+# (app/core/backup_scheduler.py) setzt einen einzelnen Prozess voraus.
+ExecStart=/opt/resourceplanner/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+Restart=on-failure
+RestartSec=5
+
+# Absicherung: der Dienst braucht nur sein eigenes Verzeichnis und das
+# Backup-Ziel beschreibbar.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/resourceplanner/backend /var/backups/resourceplanner
+
+[Install]
+WantedBy=multi-user.target

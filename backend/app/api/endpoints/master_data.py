@@ -8,6 +8,7 @@ from app.models.models import (
     PlanningSettings,
 )
 from app.core.deps import require_admin
+from app.core.referential import ensure_deletable
 from app.core.planning_settings import get_or_create_planning_settings
 from app.schemas.schemas import (
     DepartmentCreate, DepartmentRead,
@@ -51,6 +52,7 @@ def delete_department(dept_id: int, _: Employee = _admin, db: Session = Depends(
     dept = db.get(Department, dept_id)
     if not dept:
         raise HTTPException(404, "Abteilung nicht gefunden")
+    ensure_deletable(db, dept, f"Abteilung '{dept.name}'")
     db.delete(dept); db.commit()
 
 
@@ -81,6 +83,7 @@ def delete_location(loc_id: int, _: Employee = _admin, db: Session = Depends(get
     loc = db.get(Location, loc_id)
     if not loc:
         raise HTTPException(404, "Standort nicht gefunden")
+    ensure_deletable(db, loc, f"Standort '{loc.name}'")
     db.delete(loc); db.commit()
 
 
@@ -111,6 +114,7 @@ def delete_skill(skill_id: int, _: Employee = _admin, db: Session = Depends(get_
     skill = db.get(Skill, skill_id)
     if not skill:
         raise HTTPException(404, "Qualifikation nicht gefunden")
+    ensure_deletable(db, skill, f"Qualifikation '{skill.name}'")
     db.delete(skill); db.commit()
 
 
@@ -141,6 +145,7 @@ def delete_machine_type(mt_id: int, _: Employee = _admin, db: Session = Depends(
     mt = db.get(MachineType, mt_id)
     if not mt:
         raise HTTPException(404, "Maschinentyp nicht gefunden")
+    ensure_deletable(db, mt, f"Maschinentyp '{mt.name}'")
     db.delete(mt); db.commit()
 
 
@@ -171,6 +176,7 @@ def delete_lhd(lhd_id: int, _: Employee = _admin, db: Session = Depends(get_db))
     lhd = db.get(LoadHandlingDevice, lhd_id)
     if not lhd:
         raise HTTPException(404, "LAM nicht gefunden")
+    ensure_deletable(db, lhd, f"Lastaufnahmemittel '{lhd.name}'")
     db.delete(lhd); db.commit()
 
 
@@ -201,6 +207,7 @@ def delete_psp_template(template_id: int, _: Employee = _admin, db: Session = De
     tpl = db.get(PSPTemplate, template_id)
     if not tpl:
         raise HTTPException(404, "Vorlage nicht gefunden")
+    ensure_deletable(db, tpl, "Die PSP-Vorlage")
     db.delete(tpl); db.commit()
 
 
