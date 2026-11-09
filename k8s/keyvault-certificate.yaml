@@ -1,0 +1,27 @@
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: resourceplanner-certificate
+spec:
+  provider: azure
+  secretObjects:
+    - secretName: resourceplanner-tls
+      type: kubernetes.io/tls
+      data:
+        - objectName: controlsplanner-kion-cloud
+          key: tls.crt
+        - objectName: controlsplanner-kion-cloud
+          key: tls.key
+  parameters:
+    usePodIdentity: "false"
+    useVMManagedIdentity: "true"
+    userAssignedIdentityID: REPLACE_WITH_KEYVAULT_PROVIDER_CLIENT_ID
+    keyvaultName: e2r2s01PKeyVault0001
+    cloudName: ""
+    objects: |
+      array:
+        - |
+          objectName: controlsplanner-kion-cloud
+          objectType: secret
+          objectVersion: ""
+    tenantId: REPLACE_WITH_AZURE_TENANT_ID
