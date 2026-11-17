@@ -88,6 +88,9 @@ def test_password_change_revokes_old_tokens_but_keeps_session(client, db):
                        json={"current_password": "Password123", "new_password": "Neues123pw"})
     assert resp.status_code == 204
     assert client.get("/api/auth/me").status_code == 200
+    # clear() zuerst: set() ohne Domain legt sonst ein zweites Cookie neben
+    # das neue, und der Server liest weiter das neue Token.
+    client.cookies.clear()
     client.cookies.set("access_token", old)
     assert client.get("/api/auth/me").status_code == 401
 

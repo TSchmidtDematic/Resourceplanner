@@ -20,8 +20,8 @@ and SQLite database inside the cluster.
   and move scheduled backups out of the API process (or add leader election).
   The current requirements do not include a PostgreSQL driver.
 
-The API client uses the same-origin `/api` path in container images. Local
-development retains its existing `http://<host>:8000/api` fallback.
+The API client always uses the same-origin `/api` path (local development
+goes through the Vite dev proxy).
 
 ## 2. Prerequisites
 
@@ -59,7 +59,7 @@ docker push "$registry/resourceplanner-backend`:$tag"
 docker push "$registry/resourceplanner-web`:$tag"
 ```
 
-The web image build sets `VITE_API_BASE_URL=/api`, so browser requests go
+The frontend calls the relative path `/api`, so browser requests go
 through the same-origin Ingress and Caddy proxy. Do not expose the backend
 Service publicly.
 

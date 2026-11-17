@@ -62,6 +62,12 @@ spec:
               value: https://controlsplanner.kion.cloud
             - name: ACCESS_TOKEN_EXPIRE_MINUTES
               value: "600"
+            # TLS endet am Traefik-Ingress, der Browser sieht nur HTTPS.
+            - name: COOKIE_SECURE
+              value: "true"
+            # Ortszeit für den Backup-Scheduler, sonst läuft der Pod in UTC.
+            - name: TZ
+              value: Europe/Berlin
           volumeMounts:
             - name: data
               mountPath: /data

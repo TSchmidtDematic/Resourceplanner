@@ -1,13 +1,11 @@
 import axios from 'axios'
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000/api`
-
-// Nutzt denselben Hostnamen, über den die Seite aufgerufen wurde (z.B. eine
-// LAN-IP), statt fest "localhost" — sonst würde bei einem Kollegen im
-// Netzwerk das Frontend laden, aber jeder API-Aufruf ginge an dessen eigenen
-// Rechner statt an den Server, auf dem das Backend tatsächlich läuft.
+// Relative Basis-URL: Frontend und API kommen über denselben Reverse Proxy
+// (proxy/Caddyfile bzw. Kubernetes-Ingress leiten /api/* an das Backend
+// weiter), im Dev-Betrieb macht der Vite-Proxy dasselbe (vite.config.ts).
+// VITE_API_BASE nur setzen, wenn die API ausnahmsweise woanders liegt.
 const api = axios.create({
-  baseURL: apiBaseUrl,
+  baseURL: import.meta.env.VITE_API_BASE || '/api',
   headers: { 'Content-Type': 'application/json' },
   // Login-Token liegt in einem httpOnly-Cookie (nicht in JS lesbar). Bei
   // gleicher Origin schickt der Browser es ohnehin mit; explizit gesetzt,
