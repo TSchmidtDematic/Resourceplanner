@@ -5,6 +5,8 @@ import re
 from datetime import date, timedelta
 from typing import List, NamedTuple, Optional, Tuple
 
+from fastapi import HTTPException, UploadFile
+
 
 class IcsEvent(NamedTuple):
     summary: str
@@ -79,3 +81,18 @@ def parse_ics_events(content: str) -> List[IcsEvent]:
             dtend, dtend_is_all_day = _parse_date(value)
 
     return events
+
+
+# Echte Feiertags-/Ferienkalender haben wenige KB; die Grenze verhindert, dass
+# eine versehentlich gewählte Riesendatei komplett in den Speicher gelesen wird.
+MAX_ICS_BYTES = 2 * 1024 * 1024
+
+
+async def read_ics_upload(file: UploadFile) -> str:
+    raw = await file.read(MAX_ICS_BYTES + 1)
+    if len(raw) > MAX_ICS_BYTES:
+        raise HTTPException(413, "Die ICS-Datei ist zu groß (maximal 2 MB).")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")

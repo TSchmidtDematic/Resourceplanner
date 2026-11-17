@@ -6,8 +6,8 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 
-from app.db.database import get_db
-from app.models.models import Employee, BackupSettings
+from app.db.database import SessionLocal, get_db
+from app.models.models import AuditLog, Employee, BackupSettings
 from app.core.clock import local_now
 from app.core.deps import require_admin
 from app.core.backup import (
@@ -20,6 +20,8 @@ from app.schemas.schemas import (
 )
 
 router = APIRouter()
+
+MAX_RESTORE_BYTES = 200 * 1024 * 1024
 
 _admin = Depends(require_admin)
 
@@ -86,23 +88,40 @@ def list_all(_: Employee = _admin, db: Session = Depends(get_db)):
 
 
 @router.post("/restore-existing")
-def restore_existing(data: BackupRestoreExisting, _: Employee = _admin, db: Session = Depends(get_db)):
+def restore_existing(data: BackupRestoreExisting, admin: Employee = _admin, db: Session = Depends(get_db)):
     row = _get_or_create(db)
     if not row.folder_path:
         raise HTTPException(400, "Kein Backup-Ordner konfiguriert.")
     safe_name = Path(data.filename).name
     path = Path(row.folder_path).expanduser() / safe_name
+    actor = f"{admin.first_name} {admin.last_name}"
     restore_from_file(path)
+    _audit_restore(actor, safe_name)
     return {"ok": True}
 
 
 @router.post("/restore-upload")
-async def restore_upload(_: Employee = _admin, file: UploadFile = File(...)):
+async def restore_upload(admin: Employee = _admin, file: UploadFile = File(...)):
+    # Die Datenbank liegt bei wenigen MB; 200 MB lassen viel Luft und halten
+    # trotzdem eine versehentlich gewählte Riesendatei von der Platte fern.
+    if file.size is not None and file.size > MAX_RESTORE_BYTES:
+        raise HTTPException(413, "Die Sicherungsdatei ist zu groß (maximal 200 MB).")
     with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as tmp:
         tmp_path = Path(tmp.name)
         shutil.copyfileobj(file.file, tmp)
+    actor = f"{admin.first_name} {admin.last_name}"
     try:
         restore_from_file(tmp_path)
     finally:
         tmp_path.unlink(missing_ok=True)
+    _audit_restore(actor, f"Upload: {Path(file.filename or '').name}")
     return {"ok": True}
+
+
+def _audit_restore(actor_name: str, source: str) -> None:
+    """Eintrag erst *nach* der Wiederherstellung und in einer neuen Sitzung —
+    die alte Datenbank ist ersetzt, ein vorher geschriebener Eintrag wäre weg.
+    Ohne actor_id, weil das Konto in der Sicherung fehlen kann (Fremdschlüssel)."""
+    with SessionLocal() as session:
+        session.add(AuditLog(actor_id=None, actor_name=actor_name, action="DB_RESTORED", target=source))
+        session.commit()

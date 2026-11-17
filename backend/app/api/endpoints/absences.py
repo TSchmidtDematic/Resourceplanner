@@ -5,21 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.models import Absence, Employee, UserRole
-from app.core.deps import get_current_user
+from app.core.deps import ensure_self_or_planner, get_current_user
 from app.schemas.schemas import AbsenceCreate, AbsenceUpdate, AbsenceRead
 from app.api.endpoints.gantt import _build_absence_read
 
 router = APIRouter()
 
 
-def _ensure_own_or_planner(current_user: Employee, target_employee_id: int) -> None:
-    """Mitarbeiter (RESOURCE) dürfen nur ihre eigenen Abwesenheiten verwalten;
-    Planer und Admins dürfen das für jeden Mitarbeiter."""
-    if current_user.role == UserRole.RESOURCE and current_user.id != target_employee_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Mitarbeiter können nur eigene Abwesenheiten verwalten.",
-        )
+_NUR_EIGENE = "Mitarbeiter können nur eigene Abwesenheiten verwalten."
 
 
 @router.get("/", response_model=List[AbsenceRead])
@@ -53,7 +46,7 @@ def create_absence(
     data: AbsenceCreate, employee_id: int,
     current_user: Employee = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    _ensure_own_or_planner(current_user, employee_id)
+    ensure_self_or_planner(current_user, employee_id, _NUR_EIGENE)
     if not db.get(Employee, employee_id):
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
     absence = Absence(**data.model_dump(), employee_id=employee_id)
@@ -71,11 +64,11 @@ def update_absence(
     absence = db.get(Absence, absence_id)
     if not absence:
         raise HTTPException(404, "Abwesenheit nicht gefunden")
-    _ensure_own_or_planner(current_user, absence.employee_id)
+    ensure_self_or_planner(current_user, absence.employee_id, _NUR_EIGENE)
     if data.employee_id is not None:
         if not db.get(Employee, data.employee_id):
             raise HTTPException(404, "Mitarbeiter nicht gefunden")
-        _ensure_own_or_planner(current_user, data.employee_id)
+        ensure_self_or_planner(current_user, data.employee_id, _NUR_EIGENE)
     for k, v in data.model_dump(exclude_none=True).items():
         setattr(absence, k, v)
     db.commit()
@@ -91,6 +84,6 @@ def delete_absence(
     absence = db.get(Absence, absence_id)
     if not absence:
         raise HTTPException(404, "Abwesenheit nicht gefunden")
-    _ensure_own_or_planner(current_user, absence.employee_id)
+    ensure_self_or_planner(current_user, absence.employee_id, _NUR_EIGENE)
     db.delete(absence)
     db.commit()

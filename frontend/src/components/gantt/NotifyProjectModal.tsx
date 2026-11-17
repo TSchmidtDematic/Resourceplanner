@@ -2,6 +2,7 @@ import { Dialog } from '@headlessui/react'
 import { useTranslation } from 'react-i18next'
 import { openMailDraft } from '../../utils/mailto'
 import { buildBilingualProjectEmail, type ProjectEmailBookingRow } from '../../utils/notificationText'
+import { EnvelopeIcon } from '@heroicons/react/24/outline'
 
 export interface EmployeeBookingGroup {
   employeeId: number
@@ -83,7 +84,7 @@ export default function NotifyProjectModal({ isOpen, onClose, project, groups }:
                     disabled={!group.email}
                     onClick={() => handleOpen(group)}
                   >
-                    📧 {t('projects.notifyModalOpen')}
+                    <EnvelopeIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('projects.notifyModalOpen')}
                   </button>
                 </div>
               ))

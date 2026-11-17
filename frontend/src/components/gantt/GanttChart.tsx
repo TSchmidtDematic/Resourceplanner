@@ -3,11 +3,14 @@ import {
   addDays, differenceInDays, format, endOfMonth,
   eachMonthOfInterval, isWeekend, isSameDay, parseISO, getISOWeek,
 } from 'date-fns'
+import { assignLanes, type LaneItem } from './lanes'
+import { ABSENCE_COLORS, absenceIcon } from './absenceStyle'
 import { useTranslation } from 'react-i18next'
 import { getDateFnsLocale } from '../../i18n/dateFnsLocale'
 import { reducedDayOffToJsDay } from '../../utils/weekdays'
 import { localizedName } from '../../utils/localizedName'
 import type { GanttRow, GanttBooking, PublicHoliday, Absence } from '../../types'
+import { AcademicCapIcon, CalendarDaysIcon, CalendarIcon, CheckCircleIcon, ExclamationCircleIcon, SunIcon } from '@heroicons/react/24/outline'
 
 export type ZoomLevel = 'month' | 'week'
 
@@ -33,40 +36,9 @@ const MULTI_LANE_PAD = 8
 const MULTI_LANE_H = 24
 const MULTI_LANE_GAP = 4
 
-interface LaneItem {
-  key: string  // eindeutig über Buchungen UND Abwesenheiten hinweg, z.B. "b12" / "a7"
-  start_date: string
-  end_date: string
-}
-
-function assignLanes(items: LaneItem[]): Map<string, number> {
-  const sorted = [...items].sort((a, b) => a.start_date.localeCompare(b.start_date))
-  const laneEndDates: string[] = []  // laneEndDates[lane] = end_date des letzten Eintrags dieser Spur
-  const laneByKey = new Map<string, number>()
-  for (const item of sorted) {
-    let lane = laneEndDates.findIndex(end => end < item.start_date)
-    if (lane === -1) lane = laneEndDates.length
-    laneEndDates[lane] = item.end_date
-    laneByKey.set(item.key, lane)
-  }
-  return laneByKey
-}
-
 function rowHeightForLaneCount(laneCount: number): number {
   if (laneCount <= 1) return ROW_HEIGHT
   return MULTI_LANE_PAD * 2 + laneCount * MULTI_LANE_H + (laneCount - 1) * MULTI_LANE_GAP
-}
-
-// Exportiert, damit der Urlaubsplanner dieselben Farben/Icons wie die Disposition verwendet.
-export const ABSENCE_COLORS: Record<string, string> = {
-  VACATION: 'bg-sky-100 border-sky-400 text-sky-800 dark:bg-sky-950/50 dark:border-sky-600 dark:text-sky-300 hc:bg-black hc:border-2 hc:border-sky-400 hc:text-sky-300',
-  SICK:     'bg-purple-100 border-purple-400 text-purple-800 dark:bg-purple-950/50 dark:border-purple-600 dark:text-purple-300 hc:bg-black hc:border-2 hc:border-purple-400 hc:text-purple-300',
-  OTHER:    'bg-gray-100 border-gray-400 text-gray-700 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-300 hc:bg-black hc:border-2 hc:border-white hc:text-white',
-}
-export const ABSENCE_ICONS: Record<string, string> = {
-  VACATION: '🏖',
-  SICK:     '🤒',
-  OTHER:    '📅',
 }
 
 export interface GanttSelection {
@@ -405,7 +377,7 @@ export default function GanttChart({
                       title={t('gantt.manageAbsences')}
                       onClick={() => onManageAbsences(row.employee.id, `${row.employee.first_name} ${row.employee.last_name}`)}
                       className="text-gray-300 hover:text-blue-500 dark:text-gray-600 dark:hover:text-blue-400 hc:text-gray-400 hc:hover:text-blue-300 transition-colors text-xs leading-none shrink-0"
-                    >🗓</button>
+                    ><CalendarDaysIcon className="w-4 h-4" aria-hidden="true" /></button>
                   )}
                 </div>
                 <p className="text-xs text-gray-400 dark:text-gray-500 hc:text-gray-300 truncate">{row.employee.department ? localizedName(row.employee.department, i18n.language) : '–'}</p>
@@ -714,7 +686,7 @@ const AbsenceBar = memo(function AbsenceBar({
   const clampedWidth = Math.min(Math.max(right - left, dayWidth), totalDays * dayWidth - clampedLeft)
   if (clampedWidth <= 0) return null
   const colorClass = ABSENCE_COLORS[absence.absence_type] ?? ABSENCE_COLORS.OTHER
-  const icon = ABSENCE_ICONS[absence.absence_type] ?? '📅'
+  const Icon = absenceIcon(absence.absence_type)
   const typeLabel = t(`enums.absenceTypeShort.${absence.absence_type}`)
   const tooltip = `${typeLabel}: ${absence.start_date} – ${absence.end_date}${absence.notes ? '\n' + absence.notes : ''}`
 
@@ -740,7 +712,7 @@ const AbsenceBar = memo(function AbsenceBar({
             onDoubleClick={e => e.stopPropagation()}
           />
         )}
-        <span className="shrink-0">{icon}</span>
+        <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         {clampedWidth > 40 && <span className="truncate">{typeLabel}</span>}
         {onResizeMouseDown && dayWidth >= 10 && (
           <div
@@ -762,7 +734,7 @@ const AbsenceBar = memo(function AbsenceBar({
             className={`absolute rounded border-2 border-blue-500 dark:border-blue-400 hc:border-blue-300 border-dashed flex items-center px-1.5 gap-1 text-xs font-medium pointer-events-none z-10 ${colorClass} opacity-70`}
             style={{ left: ghostLeft, width: ghostWidth, top: BAR_TOP, height: BAR_H }}
           >
-            <span className="shrink-0">{icon}</span>
+            <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </div>
         )
       })()}
@@ -790,7 +762,7 @@ function AbsenceDragGhost({
   const finalLeft = clampedLeft + deltaDays * dayWidth
   if (finalLeft + clampedWidth <= 0 || finalLeft >= totalDays * dayWidth) return null
   const colorClass = ABSENCE_COLORS[absence.absence_type] ?? ABSENCE_COLORS.OTHER
-  const icon = ABSENCE_ICONS[absence.absence_type] ?? '📅'
+  const Icon = absenceIcon(absence.absence_type)
   const typeLabel = t(`enums.absenceTypeShort.${absence.absence_type}`)
 
   return (
@@ -798,7 +770,7 @@ function AbsenceDragGhost({
       className={`absolute rounded border-2 border-blue-500 dark:border-blue-400 hc:border-blue-300 border-dashed flex items-center px-1.5 gap-1 text-xs font-medium pointer-events-none z-30 opacity-60 ${colorClass}`}
       style={{ left: finalLeft, width: clampedWidth, top: BAR_TOP, height: BAR_H }}
     >
-      <span className="shrink-0">{icon}</span>
+      <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       {clampedWidth > 40 && <span className="truncate">{typeLabel}</span>}
     </div>
   )
@@ -898,11 +870,11 @@ const BookingBar = memo(function BookingBar({
             style={{ width: Math.min(dayWidth, clampedWidth) }}
           />
         )}
-        {hasHoursExceeded   && <span className="text-red-600 dark:text-red-400 hc:text-red-400 shrink-0" title={t('gantt.hoursExceededTitle')}>🔴</span>}
-        {hasAbsenceConflict && <span className="shrink-0" title={t('gantt.absenceConflictTitle')}>🏖</span>}
-        {hasSkillConflict   && <span className="shrink-0" title={t('gantt.missingSkillTitle')}>🎓</span>}
-        {hasOutsideDates    && <span className="shrink-0" title={t('gantt.outsideProjectDatesTitle')}>📆</span>}
-        {booking.completed  && <span className="shrink-0" title={t('gantt.completedTitle')}>✅</span>}
+        {hasHoursExceeded   && <span className="text-red-600 dark:text-red-400 hc:text-red-400 shrink-0" title={t('gantt.hoursExceededTitle')}><ExclamationCircleIcon className="w-3.5 h-3.5" aria-hidden="true" /></span>}
+        {hasAbsenceConflict && <span className="shrink-0" title={t('gantt.absenceConflictTitle')}><SunIcon className="w-3.5 h-3.5" aria-hidden="true" /></span>}
+        {hasSkillConflict   && <span className="shrink-0" title={t('gantt.missingSkillTitle')}><AcademicCapIcon className="w-3.5 h-3.5" aria-hidden="true" /></span>}
+        {hasOutsideDates    && <span className="shrink-0" title={t('gantt.outsideProjectDatesTitle')}><CalendarIcon className="w-3.5 h-3.5" aria-hidden="true" /></span>}
+        {booking.completed  && <span className="shrink-0 text-green-700 dark:text-green-400 hc:text-green-300" title={t('gantt.completedTitle')}><CheckCircleIcon className="w-3.5 h-3.5" aria-hidden="true" /></span>}
         {/* Resize handle — start */}
         {onResizeMouseDown && dayWidth >= 10 && (
           <div

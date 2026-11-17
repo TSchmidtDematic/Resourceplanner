@@ -185,6 +185,9 @@ class Employee(Base):
     location_id = Column(Integer, ForeignKey("locations.id"))
 
     password_hash = Column(String(200), nullable=True)
+    # Steht im Login-Token ("ver"). Hochzählen macht alle bisher ausgestellten
+    # Tokens dieses Kontos ungültig — bei Logout und Passwortwechsel.
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
     role = Column(Enum(UserRole), default=UserRole.RESOURCE, nullable=False)
     work_hours_per_week = Column(Float, default=40.0)
     hours_per_day = Column(Float, default=10.0)
@@ -396,10 +399,10 @@ class Absence(Base):
     __tablename__ = "absences"
 
     id = Column(Integer, primary_key=True, index=True)
-    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False)
+    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
     absence_type = Column(Enum(AbsenceType), nullable=False, default=AbsenceType.VACATION)
-    start_date = Column(Date, nullable=False)
-    end_date = Column(Date, nullable=False)
+    start_date = Column(Date, nullable=False, index=True)
+    end_date = Column(Date, nullable=False, index=True)
     notes = Column(Text)
 
     employee = relationship("Employee", back_populates="absences")
@@ -441,17 +444,17 @@ class Booking(Base):
     __tablename__ = "bookings"
 
     id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     psp_element_id = Column(Integer, ForeignKey("psp_elements.id"), nullable=True)
 
     # Soft-Booking: employee_id=None, placeholder_name gesetzt
     # Hard-Booking: employee_id gesetzt
-    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True, index=True)
     booking_type = Column(Enum(BookingType), default=BookingType.SOFT, nullable=False)
     placeholder_name = Column(String(150), nullable=True)
 
-    start_date = Column(Date, nullable=False)
-    end_date = Column(Date, nullable=False)
+    start_date = Column(Date, nullable=False, index=True)
+    end_date = Column(Date, nullable=False, index=True)
 
     # Reisetage — Hin-/Rückreise finden am ersten/letzten Tag der Buchung statt
     travel_out = Column(Boolean, default=False, nullable=False)
@@ -544,3 +547,18 @@ class BackupSettings(Base):
     last_run_at = Column(DateTime, nullable=True)
     last_run_status = Column(String(20), nullable=True)   # "OK" / "ERROR"
     last_run_message = Column(String(500), nullable=True)
+
+
+class AuditLog(Base):
+    """Nachvollziehbarkeit sicherheitsrelevanter Admin-Aktionen (Rollen,
+    Passwort-Resets, Konten, Wiederherstellungen). Name des Handelnden wird
+    mitgespeichert, damit der Eintrag auch nach Löschen des Kontos lesbar bleibt."""
+    __tablename__ = "audit_log"
+
+    id = Column(Integer, primary_key=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False, index=True)
+    actor_id = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    actor_name = Column(String(200), nullable=False)
+    action = Column(String(50), nullable=False)
+    target = Column(String(200), nullable=True)
+    details = Column(String(500), nullable=True)

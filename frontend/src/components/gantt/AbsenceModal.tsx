@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { absenceApi } from '../../api/endpoints'
 import type { Absence, AbsenceType } from '../../types'
+import { askConfirm } from '../shared/feedbackStore'
 
 const ABSENCE_TYPES: AbsenceType[] = ['VACATION', 'SICK', 'OTHER']
 
@@ -156,8 +157,8 @@ export default function AbsenceModal({
                         {a.notes && <span className="text-gray-400 dark:text-gray-500 hc:text-gray-300"> · {a.notes}</span>}
                       </span>
                       <button
-                        onClick={() => {
-                          if (confirm(t('gantt.deleteAbsenceConfirm'))) deleteMutation.mutate(a.id)
+                        onClick={async () => {
+                          if (await askConfirm(t('gantt.deleteAbsenceConfirm'))) deleteMutation.mutate(a.id)
                         }}
                         className="text-gray-300 hover:text-red-500 dark:text-gray-600 dark:hover:text-red-400 hc:text-gray-400 hc:hover:text-red-400 transition-colors text-sm leading-none"
                         title={t('gantt.deleteAbsence')}

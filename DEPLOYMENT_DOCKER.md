@@ -101,7 +101,7 @@ docker compose exec backend python seed.py
 ```
 
 - **E-Mail:** `admin@resource-planner.de`
-- **Passwort:** `Admin123!` — direkt nach dem ersten Login ändern.
+- **Passwort:** wird von `seed.py` zufällig erzeugt und einmalig ausgegeben — direkt nach dem ersten Login ändern.
 
 Danach `https://<server-ip>` aufrufen (siehe Abschnitt 4 zum
 Zertifikats-Warnhinweis).

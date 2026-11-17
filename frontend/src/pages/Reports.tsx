@@ -5,6 +5,7 @@ import api from '../api/client'
 import { useQuery } from '@tanstack/react-query'
 import { masterApi, projectApi } from '../api/endpoints'
 import { localizedName } from '../utils/localizedName'
+import { BuildingOffice2Icon, ChartBarIcon, ClipboardDocumentListIcon } from '@heroicons/react/24/outline'
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -59,7 +60,7 @@ function BookingsReport() {
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="font-semibold text-gray-900 dark:text-gray-100 hc:text-white flex items-center gap-2">
-            <span className="text-xl">📋</span> {t('reports.bookingsTitle')}
+            <ClipboardDocumentListIcon className="w-5 h-5" aria-hidden="true" /> {t('reports.bookingsTitle')}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mt-0.5">{t('reports.bookingsDesc')}</p>
         </div>
@@ -123,7 +124,7 @@ function CapacityReport() {
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="font-semibold text-gray-900 dark:text-gray-100 hc:text-white flex items-center gap-2">
-            <span className="text-xl">📊</span> {t('reports.capacityTitle')}
+            <ChartBarIcon className="w-5 h-5" aria-hidden="true" /> {t('reports.capacityTitle')}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mt-0.5">{t('reports.capacityDesc')}</p>
         </div>
@@ -176,7 +177,7 @@ function ProjectStatusReport() {
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="font-semibold text-gray-900 dark:text-gray-100 hc:text-white flex items-center gap-2">
-            <span className="text-xl">🏗️</span> {t('reports.projectsTitle')}
+            <BuildingOffice2Icon className="w-5 h-5" aria-hidden="true" /> {t('reports.projectsTitle')}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 hc:text-gray-200 mt-0.5">{t('reports.projectsDesc')}</p>
         </div>

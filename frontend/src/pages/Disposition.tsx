@@ -14,6 +14,8 @@ import BookingViewModal from '../components/gantt/BookingViewModal'
 import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import type { GanttBooking, Absence } from '../types'
+import { askConfirm, notify } from '../components/shared/feedbackStore'
+import { CalendarDaysIcon, ChartBarIcon } from '@heroicons/react/24/outline'
 
 type ViewMode = 'month' | 'week'
 const VIEW_RANGES: Record<ViewMode, number> = { month: 4, week: 6 }
@@ -189,9 +191,9 @@ export default function Disposition() {
     mutationFn: holidayApi.seedGermany,
     onSuccess: (result: any) => {
       qc.invalidateQueries({ queryKey: ['gantt'] })
-      alert(t('disposition.seedSuccess', { added: result.added, total: result.total }))
+      notify(t('disposition.seedSuccess', { added: result.added, total: result.total }), 'success')
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleNewBooking() {
@@ -235,7 +237,7 @@ export default function Disposition() {
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof bookingApi.update>[1] }) =>
       bookingApi.update(id, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['gantt'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleResizeBooking(booking: GanttBooking, edge: 'start' | 'end', deltaDays: number) {
@@ -279,7 +281,7 @@ export default function Disposition() {
       qc.invalidateQueries({ queryKey: ['gantt'] })
       qc.invalidateQueries({ queryKey: ['absences'] })
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function handleMoveAbsence(absence: Absence, deltaDays: number, newEmployeeId?: number) {
@@ -334,15 +336,15 @@ export default function Disposition() {
       setSelectedKeys(new Set())
       setBulkShiftDays('')
       const failed = settled.filter(r => r.status === 'rejected').length
-      if (failed > 0) alert(t('disposition.bulkMovePartialError', { failed, total: settled.length }))
+      if (failed > 0) notify(t('disposition.bulkMovePartialError', { failed, total: settled.length }))
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
-  function handleBulkMove() {
+  async function handleBulkMove() {
     const days = Number(bulkShiftDays)
     if (!days || selectedKeys.size === 0) return
-    if (!confirm(t('disposition.bulkMoveConfirm', { count: selectedKeys.size, days }))) return
+    if (!await askConfirm(t('disposition.bulkMoveConfirm', { count: selectedKeys.size, days }))) return
     bulkMoveMutation.mutate(days)
   }
 
@@ -572,7 +574,7 @@ export default function Disposition() {
           )}
           {overloaded > 0 && (
             <span className="badge-red text-xs">
-              📊 {t('disposition.overbookedCount', { count: overloaded })}
+              <ChartBarIcon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />{t('disposition.overbookedCount', { count: overloaded })}
             </span>
           )}
           {totalConflicts > 0 && (
@@ -595,7 +597,7 @@ export default function Disposition() {
           )}
           {ganttSelection && (
             <span className="text-xs text-blue-700 bg-blue-50 border border-blue-200 dark:text-blue-300 dark:bg-blue-950/40 dark:border-blue-800 hc:bg-black hc:border-2 hc:border-blue-400 hc:text-blue-300 rounded px-2 py-1">
-              📅 {ganttSelection.startDate} – {ganttSelection.endDate}
+              <CalendarDaysIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{ganttSelection.startDate} – {ganttSelection.endDate}
               {' '}({ganttSelection.workingDays} AT)
             </span>
           )}
@@ -645,7 +647,7 @@ export default function Disposition() {
           </div>
         ) : visibleRows.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-gray-400 dark:text-gray-500 hc:text-gray-300 gap-3">
-            <span className="text-4xl">📅</span>
+            <CalendarDaysIcon className="w-10 h-10" aria-hidden="true" />
             <p>{t('disposition.noData')}</p>
             <p className="text-sm">{t('disposition.noDataHint')}</p>
           </div>

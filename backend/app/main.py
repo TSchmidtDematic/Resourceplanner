@@ -17,7 +17,7 @@ from app.core.deps import get_current_user
 from app.models.models import PSPTemplate, MachineCategory
 from app.api.endpoints import (
     master_data, employees, equipment, projects,
-    dashboard, bookings, gantt, absences, holidays, school_holidays, auth, reports, backup,
+    dashboard, bookings, gantt, absences, holidays, school_holidays, auth, reports, backup, audit,
 )
 
 
@@ -87,26 +87,15 @@ app = FastAPI(
 
 _configured_origins = [o.strip() for o in settings.allowed_origins.split(",") if o.strip()]
 
-# Hinweis: Beim empfohlenen Betrieb hinter dem Reverse Proxy (proxy/Caddyfile)
-# liefert derselbe Origin Frontend und API aus — der Browser stellt dann gar
-# keine Cross-Origin-Anfrage und keine der folgenden Regeln greift jemals.
-# Sie sind nur noch für abweichende Setups da, in denen die API unter einer
-# anderen Origin liegt (z. B. VITE_API_BASE auf einen anderen Host gesetzt).
+# Frontend und API kommen im Betrieb über denselben Reverse Proxy (Caddyfile)
+# und im Dev-Betrieb über den Vite-Proxy — der Browser stellt also nie eine
+# Cross-Origin-Anfrage. CORS wird nur freigeschaltet, wenn ALLOWED_ORIGINS
+# ausdrücklich gesetzt ist (abweichendes VITE_API_BASE). Die frühere
+# Standardregel, die jede private IP mit Zugangsdaten zuließ, ist entfallen.
 if _configured_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_configured_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-else:
-    app.add_middleware(
-        CORSMiddleware,
-        # Erlaubt localhost sowie jeden Rechner im privaten Netzwerk, über HTTP
-        # wie HTTPS und mit oder ohne expliziten Port — feste IP-Listen wären
-        # bei per DHCP vergebenen Adressen unpraktisch.
-        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(:\d+)?",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -164,6 +153,7 @@ app.include_router(holidays.router,    prefix="/api/holidays",   tags=["Feiertag
 app.include_router(school_holidays.router, prefix="/api/school-holidays", tags=["Schulferien"], dependencies=_auth_dep)
 app.include_router(reports.router,        prefix="/api/reports",        tags=["Berichte"],         dependencies=_auth_dep)
 app.include_router(backup.router,         prefix="/api/backup",         tags=["Backup"],           dependencies=_auth_dep)
+app.include_router(audit.router,          prefix="/api/audit-log",      tags=["Protokoll"],        dependencies=_auth_dep)
 
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):

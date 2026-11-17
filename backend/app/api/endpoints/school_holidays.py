@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.models import Employee, SchoolHoliday, EmployeeCountry
 from app.core.deps import require_admin
-from app.core.ics_parser import parse_ics_events
+from app.core.ics_parser import read_ics_upload, parse_ics_events
 from app.schemas.schemas import SchoolHolidayCreate, SchoolHolidayUpdate, SchoolHolidayRead
 
 _admin = Depends(require_admin)
@@ -56,11 +56,7 @@ async def import_ics(
     """Importiert Termine aus einer hochgeladenen .ics-Datei (z.B. von einer
     Schulferien-Website heruntergeladen) für das angegebene Land (bei
     Deutschland optional zusätzlich auf ein Bundesland eingegrenzt)."""
-    raw = await file.read()
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("latin-1")
+    text = await read_ics_upload(file)
 
     events = parse_ics_events(text)
     if not events:

@@ -44,6 +44,7 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   # Startet den kompletten Stack so, wie er auf dem Server läuft, und prüft ihn
@@ -83,7 +84,7 @@ jobs:
           exit 1
 
       - name: Grunddaten einspielen
-        run: docker compose exec -T backend python seed.py
+        run: docker compose exec -T -e SEED_ADMIN_PASSWORD=CiSmoke123 backend python seed.py
 
       # Caddy hat keinen eigenen Healthcheck, und beim allerersten
       # TLS-Handshake erzeugt es seine lokale CA und das Zertifikat — das
@@ -149,13 +150,20 @@ jobs:
       - name: Login funktioniert same-origin und setzt ein Secure-Cookie
         run: |
           headers=$(curl -sSk -D - -o /dev/null -X POST https://127.0.0.1/api/auth/login \
-            -d 'username=admin@resource-planner.de&password=Admin123!')
+            -d 'username=admin@resource-planner.de&password=CiSmoke123')
           echo "$headers" | grep -q '^HTTP.* 200' \
             || { echo "Login fehlgeschlagen:"; echo "$headers"; exit 1; }
           echo "$headers" | grep -i '^set-cookie:' | grep -qi 'secure' \
             || { echo "Login-Cookie ohne Secure-Flag (COOKIE_SECURE)."; exit 1; }
           echo "$headers" | grep -i '^set-cookie:' | grep -qi 'httponly' \
             || { echo "Login-Cookie ohne HttpOnly-Flag."; exit 1; }
+
+      - name: Security-Header werden gesetzt
+        run: |
+          headers=$(curl -sSk -D - -o /dev/null https://127.0.0.1/)
+          for h in strict-transport-security content-security-policy x-frame-options x-content-type-options; do
+            echo "$headers" | grep -qi "^$h:" || { echo "Header $h fehlt:"; echo "$headers"; exit 1; }
+          done
 
       - name: Backend-Port ist nicht nach außen veröffentlicht
         run: |

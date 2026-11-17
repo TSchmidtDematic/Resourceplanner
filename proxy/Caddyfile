@@ -38,7 +38,25 @@
 	# verteilt ist — siehe DEPLOYMENT_DOCKER.md, Abschnitt 4.
 	tls internal
 
+	# Security-Header für alle Antworten. Die CSP passt zum Vite-Build: keine
+	# Inline-Skripte, keine externen Quellen. 'unsafe-inline' nur für Styles,
+	# weil React/Recharts Inline-Style-Attribute setzen. HSTS bewusst ohne
+	# includeSubDomains — sonst träfe es jeden Host der Firmen-Domain.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
 	handle /api/* {
+		# Obergrenze für Anfragen (größter Fall: Datenbank-Wiederherstellung,
+		# im Backend auf 200 MB begrenzt) — übergroße Uploads enden hier.
+		request_body {
+			max_size 250MB
+		}
 		reverse_proxy backend:8000
 	}
 

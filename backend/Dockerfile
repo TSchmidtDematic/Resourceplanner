@@ -35,4 +35,9 @@ EXPOSE 8000
 
 # No --reload (production), no --workers (the backup scheduler in
 # app/core/backup_scheduler.py assumes a single process — see DEPLOYMENT.md).
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --forwarded-allow-ips: Uvicorn übernimmt die Client-IP aus X-Forwarded-For
+# sonst nur von 127.0.0.1. Im Docker-Netz kommt Caddy von einer anderen IP —
+# ohne die Option sähe die Login-Sperre (app/core/rate_limit.py) für alle
+# Nutzer dieselbe Proxy-IP. "*" ist unbedenklich, weil Port 8000 nicht
+# veröffentlicht ist (docker-compose.yml) und nur Caddy ihn erreicht.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "*"]

@@ -14,6 +14,9 @@ export default defineConfig({
       '/api': {
         target: process.env.VITE_DEV_API_TARGET || 'http://127.0.0.1:8000',
         changeOrigin: true,
+        // Echte Client-IP als X-Forwarded-For an das Backend, sonst sieht die
+        // Login-Sperre für alle Nutzer nur 127.0.0.1 (app/core/rate_limit.py).
+        xfwd: true,
       },
     },
   },

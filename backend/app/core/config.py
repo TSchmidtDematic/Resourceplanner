@@ -2,7 +2,7 @@ import os
 import secrets
 from pathlib import Path
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_DEFAULT = "change-me-in-production"
 # Fällt nur dann zum Einsatz, wenn weder .env noch Umgebungsvariable einen
@@ -36,8 +36,7 @@ class Settings(BaseSettings):
     # das liefe ein Linux-Container in UTC, während Windows lokale Zeit nutzt.
     timezone: str = os.environ.get("TZ") or "Europe/Berlin"
 
-    class Config:
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env")
 
 
 def _load_or_generate_fallback_secret() -> str:

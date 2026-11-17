@@ -1,4 +1,7 @@
 """Initiale Stammdaten aus dem Lastenheft einspielen."""
+import os
+import secrets
+
 from app.db.database import SessionLocal
 from app.core.migrations import run_migrations
 from app.models.models import (
@@ -95,11 +98,15 @@ def seed_admin():
         if existing:
             print("Admin-User bereits vorhanden.")
             return
+        # Zufällig statt fest im Code: Ein bekanntes Standardpasswort wäre auf
+        # jeder Installation dasselbe, bis es jemand ändert. SEED_ADMIN_PASSWORD
+        # nur für automatisierte Umgebungen (CI-Smoke-Test).
+        password = os.environ.get("SEED_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
         admin = Employee(
             first_name="Admin",
             last_name="System",
             email="admin@resource-planner.de",
-            password_hash=hash_password("Admin123!"),
+            password_hash=hash_password(password),
             role=UserRole.ADMIN,
             work_hours_per_week=40.0,
             hours_per_day=10.0,
@@ -107,7 +114,8 @@ def seed_admin():
         )
         db.add(admin)
         db.commit()
-        print("Admin-User angelegt: admin@resource-planner.de / Admin123!")
+        print(f"Admin-User angelegt: admin@resource-planner.de / {password}")
+        print("Passwort wird nur jetzt angezeigt — notieren und nach dem ersten Login ändern.")
     finally:
         db.close()
 

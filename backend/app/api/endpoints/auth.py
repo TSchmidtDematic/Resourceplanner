@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
@@ -10,7 +11,8 @@ from app.core.clock import utc_now
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.models import Employee, UserRole, GermanState, EmployeeCountry
-from app.core.security import verify_password, hash_password, create_access_token, ACCESS_TOKEN_COOKIE
+from app.core.security import verify_password, hash_password, create_access_token, decode_token, ACCESS_TOKEN_COOKIE
+from app.core.audit import audit, employee_label
 from app.core.deps import get_current_user, require_admin
 
 router = APIRouter()
@@ -78,7 +80,7 @@ def login(
     # Schlüssel aus Absender-IP *und* E-Mail: Eine gemeinsame Firmen-IP soll
     # nicht dazu führen, dass Fehlversuche einer Person alle anderen aussperren.
     client_ip = request.client.host if request.client else "unbekannt"
-    limit_key = f"{client_ip}|{form_data.username.lower()}"
+    limit_key = f"{client_ip}|{form_data.username.strip().lower()}"
 
     gesperrt_fuer = rate_limit.seconds_until_unblocked(limit_key)
     if gesperrt_fuer:
@@ -91,7 +93,10 @@ def login(
             headers={"Retry-After": str(gesperrt_fuer)},
         )
 
-    user = db.query(Employee).filter(Employee.email == form_data.username).first()
+    # E-Mail-Adressen sind case-insensitiv; gespeichert ist, was beim Anlegen
+    # getippt wurde ("Tobias.Schmidt@..."), angemeldet wird oft kleingeschrieben.
+    email = form_data.username.strip().lower()
+    user = db.query(Employee).filter(func.lower(Employee.email) == email).first()
     if not user or not user.password_hash or not verify_password(
         form_data.password, user.password_hash
     ):
@@ -105,7 +110,12 @@ def login(
         )
 
     rate_limit.reset(limit_key)
-    token = create_access_token({"sub": str(user.id), "role": user.role})
+    _set_login_cookie(response, user)
+    return LoginResult()
+
+
+def _set_login_cookie(response: Response, user: Employee) -> None:
+    token = create_access_token({"sub": str(user.id), "role": user.role, "ver": user.token_version})
     # httpOnly-Cookie statt Token im Response-Body: JS (und damit ein XSS-
     # Payload) kann das Token so nicht auslesen. SameSite=lax reicht als
     # CSRF-Schutz, weil Frontend und API über denselben Reverse Proxy unter
@@ -122,11 +132,22 @@ def login(
         max_age=settings.access_token_expire_minutes * 60,
         path="/",
     )
-    return LoginResult()
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response):
+def logout(
+    response: Response,
+    access_token: Optional[str] = Cookie(default=None, alias=ACCESS_TOKEN_COOKIE),
+    db: Session = Depends(get_db),
+):
+    # Cookie löschen genügt nicht: Ein kopiertes Token bliebe bis zum Ablauf
+    # gültig. Hochzählen der Version widerruft es — und damit bewusst auch
+    # die Sitzungen dieses Kontos auf anderen Geräten.
+    payload = decode_token(access_token) if access_token else None
+    user = db.get(Employee, int(payload["sub"])) if payload and payload.get("sub") else None
+    if user and payload.get("ver", 0) == user.token_version:
+        user.token_version += 1
+        db.commit()
     response.delete_cookie(key=ACCESS_TOKEN_COOKIE, path="/")
 
 
@@ -156,7 +177,7 @@ def get_online_users(
 @router.post("/set-password", status_code=204)
 def set_password(
     data: SetPasswordRequest,
-    _admin: Employee = Depends(require_admin),
+    admin: Employee = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Admin setzt das Passwort eines beliebigen Mitarbeiters."""
@@ -165,12 +186,15 @@ def set_password(
         raise HTTPException(404, "Mitarbeiter nicht gefunden")
     _validate_password_strength(data.new_password)
     user.password_hash = hash_password(data.new_password)
+    user.token_version += 1
+    audit(db, admin, "PASSWORD_RESET", employee_label(user))
     db.commit()
 
 
 @router.post("/change-password", status_code=204)
 def change_password(
     data: ChangePasswordRequest,
+    response: Response,
     current_user: Employee = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -181,4 +205,8 @@ def change_password(
         raise HTTPException(400, "Aktuelles Passwort ist falsch.")
     _validate_password_strength(data.new_password)
     current_user.password_hash = hash_password(data.new_password)
+    # Andere Sitzungen (z. B. mit dem alten Passwort auf fremdem Rechner)
+    # abmelden, die aktuelle mit neuem Token weiterführen.
+    current_user.token_version += 1
     db.commit()
+    _set_login_cookie(response, current_user)

@@ -1,6 +1,7 @@
 import { Dialog } from '@headlessui/react'
 import { useTranslation } from 'react-i18next'
 import type { GanttBooking } from '../../types'
+import { ExclamationCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline'
 
 export interface ConflictItem {
   booking: GanttBooking
@@ -55,7 +56,9 @@ export default function ConflictsModal({ isOpen, onClose, conflicts, onSelectBoo
                         key={i}
                         className={`text-xs ${c.severity === 'ERROR' ? 'text-red-700 dark:text-red-400 hc:text-red-300' : 'text-amber-700 dark:text-amber-400 hc:text-amber-300'}`}
                       >
-                        {c.severity === 'ERROR' ? '🔴' : '⚠️'} {c.message}
+                        {c.severity === 'ERROR'
+                ? <ExclamationCircleIcon className="inline w-4 h-4 mr-1 align-[-3px] text-red-600 dark:text-red-400 hc:text-red-400" aria-hidden="true" />
+                : <ExclamationTriangleIcon className="inline w-4 h-4 mr-1 align-[-3px] text-amber-500 hc:text-amber-300" aria-hidden="true" />}{c.message}
                       </li>
                     ))}
                   </ul>

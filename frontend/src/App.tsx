@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import Layout from './components/layout/Layout'
-import { ALL_NAV } from './components/layout/Sidebar'
+import { FeedbackHost } from './components/shared/Feedback'
+import { ALL_NAV } from './components/layout/nav'
 
 // Login bleibt statisch: Es ist die erste Seite, die jede:r zu sehen bekommt —
 // sie nachzuladen würde den Start nur verzögern.
@@ -105,6 +106,7 @@ export default function App() {
             <AppRoutes />
           </AuthProvider>
         </BrowserRouter>
+        <FeedbackHost />
       </QueryClientProvider>
     </ThemeProvider>
   )

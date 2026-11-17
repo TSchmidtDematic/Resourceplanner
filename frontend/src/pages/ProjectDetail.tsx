@@ -11,6 +11,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { localizedName } from '../utils/localizedName'
 import { format, parseISO, addDays } from 'date-fns'
 import type { Booking, Project, PSPElement, Equipment, ChangeRequest, ChangeRequestType } from '../types'
+import { askConfirm, notify } from '../components/shared/feedbackStore'
+import { ArchiveBoxIcon, ArrowUpTrayIcon, CalendarIcon, EnvelopeIcon } from '@heroicons/react/24/outline'
 
 const STATUS_OPTIONS = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const
 
@@ -79,7 +81,7 @@ export default function ProjectDetail() {
   const unassignEquipmentMutation = useMutation({
     mutationFn: (id: number) => equipmentApi.update(id, { assigned_project_id: null }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['equipment'] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const [notifyModalOpen, setNotifyModalOpen] = useState(false)
@@ -141,7 +143,7 @@ export default function ProjectDetail() {
   const regeneratePSP = useMutation({
     mutationFn: () => projectApi.regeneratePSP(projectId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const [showAddPsp, setShowAddPsp] = useState(false)
@@ -151,26 +153,26 @@ export default function ProjectDetail() {
   const addPspMutation = useMutation({
     mutationFn: (d: { code: string; description?: string; trade_id?: string; budget_hours?: number }) => projectApi.addPSP(projectId, d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['project', projectId] }); setShowAddPsp(false) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   // Für "Bearbeiten" (Code/Name) — schließt den Bearbeitungsmodus nach dem Speichern
   const updatePspMutation = useMutation({
     mutationFn: ({ id, d }: { id: number; d: { code: string; description?: string; trade_id?: string; budget_hours?: number } }) =>
       projectApi.updatePSP(projectId, id, d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['project', projectId] }); setPspEditingId(null) },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   // Für das direkte Budget-Feld — unabhängig vom Bearbeitungsmodus, kein Schließen einer offenen Zeile
   const updateBudgetMutation = useMutation({
     mutationFn: ({ id, d }: { id: number; d: { code: string; description?: string; trade_id?: string; budget_hours?: number } }) =>
       projectApi.updatePSP(projectId, id, d),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deletePspMutation = useMutation({
     mutationFn: (id: number) => projectApi.deletePSP(projectId, id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('projects.pspDeleteError')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('projects.pspDeleteError')),
   })
 
   function startPspEdit(psp: PSPElement) {
@@ -240,7 +242,7 @@ export default function ProjectDetail() {
       setShowCrForm(false)
       setCrForm(emptyCrForm)
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const updateCrMutation = useMutation({
     mutationFn: ({ id, d }: { id: number; d: CrPayload }) => changeRequestApi.update(projectId, id, d),
@@ -250,12 +252,12 @@ export default function ProjectDetail() {
       setCrEditingId(null)
       setCrForm(emptyCrForm)
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
   const deleteCrMutation = useMutation({
     mutationFn: (id: number) => changeRequestApi.delete(projectId, id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['change-requests', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   function startCrEdit(cr: ChangeRequest) {
@@ -334,13 +336,13 @@ export default function ProjectDetail() {
   const updateStatus = useMutation({
     mutationFn: (status: string) => projectApi.update(projectId, { status } as any),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const archiveMutation = useMutation({
     mutationFn: (archived: boolean) => projectApi.update(projectId, { is_archived: archived }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', projectId] }),
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const updateMutation = useMutation({
@@ -361,14 +363,14 @@ export default function ProjectDetail() {
       qc.invalidateQueries({ queryKey: ['projects'] })
       setEditForm(null)
     },
-    onError: (err: any) => alert(err?.response?.data?.detail || t('common.errorSave')),
+    onError: (err: any) => notify(err?.response?.data?.detail || t('common.errorSave')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: () => projectApi.delete(projectId),
     onSuccess: () => navigate('/projects'),
     onError: (err: any) => {
-      alert(err?.response?.data?.detail || t('projects.deleteError'))
+      notify(err?.response?.data?.detail || t('projects.deleteError'))
     },
   })
 
@@ -405,7 +407,7 @@ export default function ProjectDetail() {
         <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 hc:text-white">{project.name}</h2>
         <span className="font-mono text-gray-500 dark:text-gray-400 hc:text-gray-300 text-sm">{project.project_number}</span>
         <ProjectStatusBadge status={project.status} />
-        {project.is_archived && <span className="badge-gray text-xs">📦 {t('projects.archived')}</span>}
+        {project.is_archived && <span className="badge-gray text-xs"><ArchiveBoxIcon className="inline w-3.5 h-3.5 mr-1 align-[-2px]" aria-hidden="true" />{t('projects.archived')}</span>}
         {canEdit && (
           <div className="ml-auto flex items-center gap-3">
             <button
@@ -413,19 +415,21 @@ export default function ProjectDetail() {
               onClick={() => archiveMutation.mutate(!project.is_archived)}
               disabled={archiveMutation.isPending}
             >
-              {project.is_archived ? `📤 ${t('projects.unarchive')}` : `📦 ${t('projects.archive')}`}
+              {project.is_archived
+                ? <><ArrowUpTrayIcon className="w-4 h-4" aria-hidden="true" />{t('projects.unarchive')}</>
+                : <><ArchiveBoxIcon className="w-4 h-4" aria-hidden="true" />{t('projects.archive')}</>}
             </button>
             <button
               className="btn-secondary"
               onClick={() => setNotifyModalOpen(true)}
               title={t('projects.notifyAll')}
             >
-              📧 {t('projects.notifyAll')}
+              <EnvelopeIcon className="w-4 h-4" aria-hidden="true" />{t('projects.notifyAll')}
             </button>
             <button
               className="text-red-600 hover:underline text-sm dark:text-red-400 hc:text-red-400"
-              onClick={() => {
-                if (confirm(t('projects.deleteConfirm', { name: project.name })))
+              onClick={async () => {
+                if (await askConfirm(t('projects.deleteConfirm', { name: project.name })))
                   deleteMutation.mutate()
               }}
               disabled={deleteMutation.isPending}
@@ -627,8 +631,8 @@ export default function ProjectDetail() {
                 </button>
                 <button
                   className="btn-secondary text-xs py-1"
-                  onClick={() => {
-                    if (confirm(t('projects.regeneratePSPConfirm')))
+                  onClick={async () => {
+                    if (await askConfirm(t('projects.regeneratePSPConfirm')))
                       regeneratePSP.mutate()
                   }}
                   disabled={regeneratePSP.isPending}
@@ -748,8 +752,8 @@ export default function ProjectDetail() {
                             </button>
                             <button
                               className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs ml-2"
-                              onClick={() => {
-                                if (confirm(t('projects.pspDeleteConfirm', { code: psp.code })))
+                              onClick={async () => {
+                                if (await askConfirm(t('projects.pspDeleteConfirm', { code: psp.code })))
                                   deletePspMutation.mutate(psp.id)
                               }}
                             >
@@ -985,8 +989,8 @@ export default function ProjectDetail() {
                           </button>
                           <button
                             className="text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 hc:text-red-400 hc:hover:text-red-300 text-xs ml-2"
-                            onClick={() => {
-                              if (confirm(t('changeRequests.deleteConfirm', { number: cr.number })))
+                            onClick={async () => {
+                              if (await askConfirm(t('changeRequests.deleteConfirm', { number: cr.number })))
                                 deleteCrMutation.mutate(cr.id)
                             }}
                           >
@@ -1243,7 +1247,7 @@ function BookingWarningsPanel({
   return (
     <div className={`card mt-6 ${warnings.length > 0 ? 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30 hc:bg-black hc:border-2 hc:border-amber-400' : ''}`}>
       <h3 className={`font-semibold mb-3 ${warnings.length > 0 ? 'text-amber-800 dark:text-amber-300 hc:text-amber-300' : 'text-gray-900 dark:text-gray-100 hc:text-white'}`}>
-        📆 {t('projects.bookingWarningsTitle')}
+        <CalendarIcon className="inline w-4 h-4 mr-1 align-[-3px]" aria-hidden="true" />{t('projects.bookingWarningsTitle')}
       </h3>
 
       {warnings.length === 0 ? (

@@ -387,3 +387,12 @@ export interface MyDashboardData {
   qualification_warnings: MyQualificationWarning[]
   vacation: VacationSummary
 }
+
+export interface AuditLogEntry {
+  id: number
+  created_at: string  // naive UTC vom Backend
+  actor_name: string
+  action: string
+  target: string | null
+  details: string | null
+}
