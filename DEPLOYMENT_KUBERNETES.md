@@ -84,8 +84,9 @@ It also references the pushed ACR images using tag `1.0.0`.
 - `ALLOWED_ORIGINS` is set to `https://controlsplanner.kion.cloud`.
 - Set `ingressClassName` and the `websecure` entrypoint annotation to match
   the Traefik installation if they differ.
-- Adjust the `resourceplanner-upload-limit` Middleware's
-  `maxRequestBodyBytes` if database backup files can exceed 100 MiB.
+- The `upload-limit` Middleware's `maxRequestBodyBytes` is set to 220 MiB. The
+  app accepts restore uploads of up to 200 MiB (`MAX_RESTORE_BYTES` in
+  `backend/app/api/endpoints/backup.py`); change both limits together.
 - Set `storageClassName` under the PVC if the cluster has no default class.
 
 ### Sync the TLS certificate from Azure Key Vault
@@ -160,8 +161,11 @@ Initialize the built-in reference data and first admin account once:
 kubectl exec -n resourceplanner deployment/resourceplanner-backend -- python seed.py
 ```
 
-Initial login: `admin@resource-planner.de` / `Admin123!`. Change the password
-immediately after the first login. The UI should then be available at
+The seed prints the generated admin password once (`admin@resource-planner.de`),
+so note it from the command output. To choose it yourself, run the seed with
+`SEED_ADMIN_PASSWORD` set, for example
+`kubectl exec -n resourceplanner deployment/resourceplanner-backend -- env SEED_ADMIN_PASSWORD=... python seed.py`.
+Change the password immediately after the first login. The UI should then be available at
 `https://controlsplanner.kion.cloud`.
 
 ## 5. Storage and backups
@@ -171,6 +175,16 @@ which is the mounted PVC. In **Stammdaten → Backup**, set the backup folder to
 `/data/backups`. PVC persistence is not a substitute for off-cluster backups:
 configure storage snapshots or copy backups to an independent protected
 location, and periodically test a restore.
+
+- **Size:** The PVC requests 2Gi. The database is only a few hundred KB, and a
+  backup file is about the same size. Growing the volume later requires a
+  StorageClass with `allowVolumeExpansion: true`.
+- **No retention:** The built-in backup scheduler only creates backups (daily,
+  weekly or monthly). It never deletes old ones, so `/data/backups` grows
+  slowly until someone removes files manually. At this file size that takes
+  years, but it is a known gap.
+- **Backups share the volume with the database.** Losing the PVC loses both,
+  which is why an off-cluster copy is required.
 
 Do not delete the PVC when removing or reinstalling the application unless
 data loss is intended. `kubectl delete -f k8s/resourceplanner.yaml` removes
@@ -198,3 +212,37 @@ kubectl describe pvc -n resourceplanner resourceplanner-data
 If a pod is not ready, inspect its events and logs. A PVC stuck in `Pending`
 usually indicates a missing or unsuitable StorageClass; an Ingress TLS error
 usually means the host or TLS Secret does not match the Ingress configuration.
+## 7. Environments (DEV/PRD) and open platform points
+
+The namespace request (see `NAMESPACE_REQUEST.md`) asks for **DEV and PRD** in
+Azure Sweden Central. Each environment gets its own namespace, its own PVC
+and its own `SECRET_KEY`.
+
+`k8s/resourceplanner.yaml` is still written for a single environment. These
+values are hard-coded and must be changed (or parameterized, for example with
+Kustomize overlays or a Helm chart) per environment:
+
+- Ingress host and TLS `hosts` (currently `controlsplanner.kion.cloud`).
+  The hostnames are placeholders until IT proposes final names.
+- `ALLOWED_ORIGINS`, which must match the Ingress host exactly.
+- Image registry and tag (`e2r2s02pacr0005.azurecr.io/...:1.0.0`). The
+  registry and the Key Vault name in `k8s/keyvault-certificate.yaml`
+  (`e2r2s01PKeyVault0001`) may differ for Sweden Central and DEV/PRD.
+- Optional for DEV: one replica of `resourceplanner-web` is enough.
+
+Behaviour to be aware of:
+
+- Traffic inside the cluster (Ingress → web:80 → backend:8000) is plain HTTP.
+  TLS ends at the Ingress. If the platform requires in-cluster encryption
+  (for example mTLS in a service mesh), this has to be provided by the
+  platform.
+- The manifest has no HTTP-to-HTTPS redirect. It has to be configured on the
+  Traefik entrypoint.
+- The app has no outbound connections to other systems. Only the platform
+  pulls images from the ACR and reads the certificate from Key Vault.
+- The database is SQLite on a single volume, so the backend stays at one
+  replica. A managed database (PostgreSQL) is not supported today: there is
+  no driver, and the backup and migration code is SQLite-specific.
+- `SECRET_KEY` is currently created by hand as a Kubernetes Secret. Moving it
+  into Azure Key Vault (synced like the certificate) was requested from IT but
+  is not implemented yet.

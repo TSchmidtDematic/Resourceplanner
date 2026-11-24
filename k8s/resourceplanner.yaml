@@ -7,7 +7,9 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 10Gi
+      # Datenbank ist wenige hundert KB groß; 2Gi lassen viel Platz für
+      # Wachstum und die Backups unter /data/backups.
+      storage: 2Gi
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -193,7 +195,10 @@ metadata:
   name: upload-limit
 spec:
   buffering:
-    maxRequestBodyBytes: 104857600
+    # 220 MiB: die App erlaubt Restore-Uploads bis 200 MiB
+    # (MAX_RESTORE_BYTES in backend/app/api/endpoints/backup.py) plus
+    # Multipart-Overhead. Beide Grenzen gemeinsam ändern.
+    maxRequestBodyBytes: 230686720
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

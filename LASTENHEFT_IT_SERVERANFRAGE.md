@@ -1,5 +1,11 @@
 # Lastenheft: Serveranfrage "Resource Planner"
 
+> **Überholt (Stand 2026-11-24):** Dieses Dokument beschreibt die frühere
+> Planung mit einem einzelnen Linux-Server und Docker Compose. Der aktuelle
+> Zielbetrieb ist ein Kubernetes-Namespace (DEV und PRD, Azure Sweden Central).
+> Maßgeblich sind jetzt `DEPLOYMENT_KUBERNETES.md` und die Manifeste in `k8s/`.
+> Die Beschreibung der Software in Abschnitt 1 gilt weiter.
+
 Dieses Dokument beschreibt, was für den produktiven Betrieb der Anwendung
 "Resource Planner" von der IT bereitgestellt werden muss. Es richtet sich
 an die IT-Abteilung im Rahmen einer Serveranfrage.
